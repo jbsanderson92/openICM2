@@ -623,14 +623,14 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 
 ## My Build
 
-* **ESP32-S3:** Drives a 3.5" IPS display mounted in the ICM2 front panel.
-* **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (paired with a kill switch to prevent parasitic drain).
-* **ESP32-C6 #2:** Handles P-Bus (VP230) and SID (VP230
-* **Implemented Features:**
-  * Comfort blinkers (including fog / auxiliary lighting in the blink sequence)
-  * 3-blink hold on the center high-mount brake light (three blinks followed by a solid hold)
-  * DTC reading and full P-Bus / I-Bus logging to SD card
-  
+- **ESP32-S3:** Drives a 3.5" IPS display mounted in the ICM2 front panel.
+- **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (paired with a kill switch to prevent parasitic drain).
+- **ESP32-C6 #2:** Handles P-Bus (VP230) and SID (VP230).
+
+### Implemented Features
+- Comfort blinkers (including fog / auxiliary lighting in the blink sequence)
+- 3-blink hold on the center high-mount brake light (three blinks followed by a solid hold)
+- DTC reading and full P-Bus / I-Bus logging to SD card
   
 TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers) work great on breakout boards(3.3 logic level voltage).
 
