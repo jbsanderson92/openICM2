@@ -614,31 +614,29 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 }
 ```
 
+## Notes
 
-#  Notes:
+* **Library Integration:** Easily integrates `gocan-master`, `trionic-master`, and `saab-03-06-sid-hpd-main`.
+* **USB / J2534 Pass-Thru:** Supports a USB interface at the ICM2 that can act as an SAE J2534 pass-through interface.
+* **Implemented Features:**
+  * Comfort blinkers (including fog / auxiliary lighting in the blink sequence)
+  * 3-blink hold on the center high-mount brake light (three blinks followed by a solid hold)
+  * DTC reading and full P-Bus / I-Bus logging to SD card
 
-It's very easy to integrate gocan-master, trionic-master, and saab-03-06-sid-hpd-main with this.
+---
 
-You can have a USB interface as well that can work as a SAE J2534 pass-thru interface(USB access at ICM2).
+## My Build
 
-I have integrated:
-Comfort blinkers(+additional lights(fogs) on blinking sequence)
-3 blink hold for the higher middle brake light(it blinks three times and holds the brake light)
-read DTCs and log everything(p and i) messages to SD card
+* **ESP32-S3:** Drives a 3.5" IPS display mounted in the ICM2 front panel.
+* **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (paired with a kill switch to prevent parasitic drain).
+* **ESP32-C6 #2:** Handles P-Bus (VP230) and SID (VP230
 
+* **TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers) work great on breakout boards(3.3 logic level voltage).
 
+These photos show the in-car progress before tearing down the firmware binary. Newer photos will be added as the build updates.
 
-##  My build:
+<img src="/images/johnscar/sleep.png" alt="Custom ICM2 sleep screen" width="600" />
 
-ESP32 S3 with a 3.5" IPS screen in my ICM2 front pannel
-ESP32 C6 #1 P-Bus(VP230) + SID(vp230) + DS1339 RTC module(I've got a killswitch on car to fight drain).
-ESP32 C6 #2 
+<img src="/images/johnscar/mpgscreen.png" alt="Custom ICM2 MPG screen work in progress" width="600" />
 
-  
-These are pictures of the progress I made in my car before finally giving up and tearing down the binary file.  I'll attach new photos when updated.
-
-<img src="/images/johnscar/sleep.png" alt="Custom ICM2" width="600" />
-
-<img src="/images/johnscar/mpgscreen.png" alt="WIP" width="600" />
-
-<img src="/images/johnscar/dtc.png" alt="DTC reader with goCan" width="600" />
+<img src="/images/johnscar/dtc.png" alt="DTC reader using goCan" width="600" />
