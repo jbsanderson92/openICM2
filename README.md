@@ -618,10 +618,6 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 
 * **Library Integration:** Easily integrates `gocan-master`, `trionic-master`, and `saab-03-06-sid-hpd-main`.
 * **USB / J2534 Pass-Thru:** Supports a USB interface at the ICM2 that can act as an SAE J2534 pass-through interface.
-* **Implemented Features:**
-  * Comfort blinkers (including fog / auxiliary lighting in the blink sequence)
-  * 3-blink hold on the center high-mount brake light (three blinks followed by a solid hold)
-  * DTC reading and full P-Bus / I-Bus logging to SD card
 
 ---
 
@@ -630,7 +626,10 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 * **ESP32-S3:** Drives a 3.5" IPS display mounted in the ICM2 front panel.
 * **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (paired with a kill switch to prevent parasitic drain).
 * **ESP32-C6 #2:** Handles P-Bus (VP230) and SID (VP230
-
+* **Implemented Features:**
+  * Comfort blinkers (including fog / auxiliary lighting in the blink sequence)
+  * 3-blink hold on the center high-mount brake light (three blinks followed by a solid hold)
+  * DTC reading and full P-Bus / I-Bus logging to SD card
 TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers) work great on breakout boards(3.3 logic level voltage).
 
 These photos show the in-car progress before tearing down the firmware binary. Newer photos will be added as the build updates.
