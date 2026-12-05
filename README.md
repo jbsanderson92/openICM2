@@ -1,7 +1,17 @@
 # openICM2
 
+## Support
 
-https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD
+If you find this project useful and want to fuel more 3AM builds, consider [buying me a coffee / donating via PayPal](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD).
+
+
+
+
+
+
+
+
+
 
 
 # 2003–2006 Saab 9-3 (9440) ICM2 Master I-Bus & P-Bus Protocol Specification
