@@ -6,12 +6,14 @@
 >
 > **Hardware Note:** Removing or disconnecting the ICM2 will disable its infotainment/control functions and may affect connected bus or SID behavior—see **Section 1.6** for wire passthrough details and verify your wiring and fail-safes before testing on a vehicle.
 
+These are pictures of the progress I made in my car before finally giving up and tearing down the binary file.  It's very easy to integrate gocan with this all so you can have a USB interface as well that can work with as a SAE J2534 pass-thru interface(USB access at ICM2).  I have one ESP32 S3 with a 3.5" IPS screen in my ICM2 front pannel, and two ESP32 C6 wired two it in serial(C6#1 I-Bus transceiver, C6#2 P-Bus(VP230) and SID(vp230).  
+<img src="/images/johnscar/sleep.png" alt="Custom ICM2" width="600" />
+<img src="/images/johnscar/mpgscreen.png" alt="WIP" width="600" />
+<img src="/images/johnscar/dtc.png" alt="DTC reader with goCan" width="600" />
 
 ## Support
 
 If you find this project useful and want to fuel more 3AM builds, consider [buying me a coffee / donating via PayPal](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD).
-
-
 
 
 # 2003–2006 Saab 9-3 (9440) ICM2 Master I-Bus, P-Bus & Virtual O-Bus Protocol Specification
