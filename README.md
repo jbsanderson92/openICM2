@@ -80,6 +80,7 @@ $$\text{CAN\_ID} = (\text{word}_{32} \gg 18) \mathbin{\&} \text{0x7FF}$$
 
 > * **Bus Passthrough:** Pass-through means the I and P-bus wires run into the plug and out of the plug to complete the circuit.
 
+> * **SID Pin 10 and Pin 9:** This is the serial communication runnning to the SID unit.
 
 ## 1.7 SIDC & Auxiliary Pins (Pins 11–20)
 
