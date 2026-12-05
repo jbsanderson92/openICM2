@@ -3,7 +3,8 @@
 
 > [!CAUTION]
 > **Disclaimer:** This software is provided "as is", without warranty of any kind. I am not responsible for any damage, data loss, or other consequences resulting from your use of this project. Use at your own risk.
-
+>
+> **Hardware Note:** Removing or disconnecting the ICM2 will disable its infotainment/control functions and may affect connected bus or SID behavior—see **Section 1.6** for wire passthrough details and verify your wiring and fail-safes before testing on a vehicle.
 
 
 ## Support
@@ -13,13 +14,12 @@ If you find this project useful and want to fuel more 3AM builds, consider [buyi
 
 
 
-
-
 # 2003–2006 Saab 9-3 (9440) ICM2 Master I-Bus, P-Bus & Virtual O-Bus Protocol Specification
 
 Open-source technical reference for the Saab 9-3 NG **Infotainment Control Module 2 (ICM2)**, reverse-engineered from factory GlobalTIS firmware (`vip_icm2.gbf`, SW Part Number `12782531 AA`, build `VIP405_ICM2-2.1.5.RC1`) and cross-verified against live vehicle bus captures.
 
 ---
+
 
 ## 1.1 System & Bus Architecture
 
@@ -32,21 +32,35 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC V850/
 | **SID-HPD** | UART over CAN physical layer | 115,200 bps | Dedicated link to dash-top SID (`384×64` px green LCD + `64×64` px orange icon zone; checksum = MSB of all non-DLC bytes) |
 | **O-Bus (MOST25)** | Plastic optical fiber ring | 22.5 MHz | Infotainment ring master controlling EHU, AMP1/AMP2, CD/CDC, DVD, CU/PU, and audible chimes/clicks |
 
+### Firmware CAN ID Encoding
+
+The V850/SF1 CAN controller stores 11-bit standard CAN IDs shifted left by 2 bits in the upper 16-bit halfword of each 32-bit little-endian table entry:
+
+$$\text{CAN\_ID} = (\text{word}_{32} \gg 18) \mathbin{\&} \text{0x7FF}$$
+
+---
+
+
+
 ## 1.2  Diagram of the I-bus in 4D sedan
 
 ![I-Bus Diagram](images/IBusDiagram.png)
+
 
 ## 1.3  Diagram of the P-bus in 4D sedan
 
 ![P-Bus Diagram](images/PBusDiagram.png)
 
+
 ## 1.4  Diagram of the O-bus in 4D sedan
 
 ![O-Bus Diagram](images/OBusDiagram.png)
 
+
 ## 1.5 ICM2 Pinout (Left-Hand Drive)
 
 <img src="images/ICM2pinout.jpg" alt="ICM2 Pinout" width="600" />
+
 
 ## 1.6 Bus & Power Pins (Pins 1–10)
 
@@ -62,6 +76,9 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC V850/
 | **8** | SID (541) Pin 9 | SID differential communication bus (+) |
 | **9** | SID (541) | +5V Wake-Up signal supplied by ICM to SID |
 | **10** | Ground (G43) | Main chassis ground (right of knee member) |
+
+> * **Bus Passthrough:** Pass-through means the I and P-bus wires run into the plug and out of the plug to complete the circuit.
+
 
 ## 1.7 SIDC & Auxiliary Pins (Pins 11–20)
 
@@ -80,13 +97,7 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC V850/
 
 > * **SIDC PWM:** Rheostat and button lines use a **5V, 960 Hz** square wave—scale 5V signals down to **3.3V** before feeding ESP32/MCU GPIOs.
 
-### Firmware CAN ID Encoding
 
-The V850/SF1 CAN controller stores 11-bit standard CAN IDs shifted left by 2 bits in the upper 16-bit halfword of each 32-bit little-endian table entry:
-
-$$\text{CAN\_ID} = (\text{word}_{32} \gg 18) \mathbin{\&} \text{0x7FF}$$
-
----
 
 ## 2. Complete ICM2 Transmit (`TX`) Matrix (All 34 Handles)
 
