@@ -624,7 +624,7 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 ## My Build
 
 - **ESP32-S3:** Drives a 3.5" IPS display with SDCard reader mounted in the ICM2 front panel.
-- **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (paired with a kill switch to prevent parasitic drain).
+- **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (power kill switch wipes bcm rtc).
 - **ESP32-C6 #2:** Handles P-Bus (VP230) and SID (VP230).
 
 ### Implemented Features
