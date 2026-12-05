@@ -623,7 +623,7 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 
 ## My Build
 
-- **ESP32-S3:** Drives a 3.5" IPS display mounted in the ICM2 front panel.
+- **ESP32-S3:** Drives a 3.5" IPS display with SDCard reader mounted in the ICM2 front panel.
 - **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (paired with a kill switch to prevent parasitic drain).
 - **ESP32-C6 #2:** Handles P-Bus (VP230) and SID (VP230).
 
@@ -632,7 +632,7 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 - 3-blink hold on the center high-mount brake light (three blinks followed by a solid hold)
 - DTC reading and full P-Bus / I-Bus logging to SD card
   
-TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers) work great on breakout boards(3.3 logic level voltage).
+All of the parts are on amazon besides: TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers).  They work great on breakout boards(3.3 logic level voltage).
 
 These photos show the in-car progress before tearing down the firmware binary. Newer photos will be added as the build updates.
 
