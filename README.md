@@ -18,6 +18,7 @@ If you find this project useful and want to fuel more 3AM builds, consider [buyi
 
 Open-source technical reference for the Saab 9-3 NG **Infotainment Control Module 2 (ICM2)**, reverse-engineered from factory GlobalTIS firmware (`vip_icm2.gbf`, SW Part Number `12782531 AA`, build `VIP405_ICM2-2.1.5.RC1`) and cross-verified against live vehicle bus captures.
 
+This information will allow you to replace the ICM2 and various other onboard audio equipment without upsetting trionic engine management.
 ---
 
 
@@ -55,7 +56,7 @@ $$\text{CAN\_ID} = (\text{word}_{32} \gg 18) \mathbin{\&} \text{0x7FF}$$
 ## 1.4  Diagram of the O-bus in 4D sedan
 
 ![O-Bus Diagram](images/OBusDiagram.png)
-
+> * **Section 6.3:**  covers emulating a working O-Bus so you can remove this junk from the vehicle.
 
 ## 1.5 ICM2 Pinout (Left-Hand Drive)
 
@@ -95,7 +96,7 @@ $$\text{CAN\_ID} = (\text{word}_{32} \gg 18) \mathbin{\&} \text{0x7FF}$$
 | **19** | Not Connected | Unused / empty cavity in OEM harness |
 | **20** | Battery (+30) | Constant +12V supply from dashboard fuse box (22) pin 14 via Fuse 14 |
 
-> * **SIDC PWM:** Rheostat and button lines use a **5V, 960 Hz** square wave—scale 5V signals down to **3.3V** before feeding ESP32/MCU GPIOs.
+> * **SIDC PWM:** Rheostat and button lines use a **5V, 960 Hz** square wave—scale 5V.
 
 
 
