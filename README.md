@@ -34,19 +34,19 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC V850/
 
 ## 1.2  Diagram of the I-bus in 4D sedan
 
-![I - Bus Diagram](images/I-Bus Diagram.png)
+![I-Bus Diagram](images/IBusDiagram.png)
 
 ## 1.3  Diagram of the P-bus in 4D sedan
 
-![P - Bus Diagram](images/P-Bus Diagram.png)
+![P-Bus Diagram](images/PBusDiagram.png)
 
-## 1.4  Diagram of the I-bus in 4D sedan
+## 1.4  Diagram of the O-bus in 4D sedan
 
-![O - Bus Diagram](images/O-Bus Diagram.png)
+![O-Bus Diagram](images/OBusDiagram.png)
 
 ## 1.5 ICM2 Pinout (Left-Hand Drive)
 
-![ICM2 Pinout](images/ICM2pinout.png)
+<img src="images/ICM2pinout.jpg" alt="ICM2 Pinout" width="600" />
 
 ## 1.6 Bus & Power Pins (Pins 1–10)
 
