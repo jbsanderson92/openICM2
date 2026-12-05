@@ -1,15 +1,54 @@
 # openICM2
 
+## Table of Contents
+
+- [Support](#support)
+- [2003–2006 Saab 9-3 (9440) ICM2 Master I-Bus, P-Bus & Virtual O-Bus Protocol Specification](#20032006-saab-9-3-9440-icm2-master-i-bus-p-bus--virtual-o-bus-protocol-specification)
+  - [1.1 System & Bus Architecture](#11-system--bus-architecture)
+    - [Firmware CAN ID Encoding](#firmware-can-id-encoding)
+  - [1.2 Diagram of the I-bus in 4D sedan](#12--diagram-of-the-i-bus-in-4d-sedan)
+  - [1.3 Diagram of the P-bus in 4D sedan](#13--diagram-of-the-p-bus-in-4d-sedan)
+  - [1.4 Diagram of the O-bus in 4D sedan](#14--diagram-of-the-o-bus-in-4d-sedan)
+  - [1.5 ICM2 Pinout (Left-Hand Drive)](#15-icm2-pinout-left-hand-drive)
+  - [1.6 Bus & Power Pins (Pins 1–10)](#16-bus--power-pins-pins-110)
+  - [1.7 SIDC & Auxiliary Pins (Pins 11–20)](#17-sidc--auxiliary-pins-pins-1120)
+- [2. Complete ICM2 Transmit (`TX`) Matrix (All 34 Handles)](#2-complete-icm2-transmit-tx-matrix-all-34-handles)
+  - [2.1 Channel 0: P-Bus (`500 kbps`) — 23 TX Handles](#21-channel-0-p-bus-500-kbps--23-tx-handles)
+  - [2.2 Channel 1: I-Bus (`33.333 kbps` SWCAN) — 11 TX Handles](#22-channel-1-i-bus-33333-kbps-swcan--11-tx-handles)
+- [3. Complete ICM2 Receive (`RX`) Matrix (All 93 Handles)](#3-complete-icm2-receive-rx-matrix-all-93-handles)
+  - [3.1 Channel 0: P-Bus (`500 kbps`) — 26 RX Handles](#31-channel-0-p-bus-500-kbps--26-rx-handles)
+  - [3.2 Channel 1: I-Bus (`33.333 kbps` SWCAN) — 67 RX Handles](#32-channel-1-i-bus-33333-kbps-swcan--67-rx-handles)
+- [4. Bit-Level Specification of ICM2 Application TX Frames](#4-bit-level-specification-of-icm2-application-tx-frames)
+  - [4.1 `0x460` — Illumination, Dimmer & Night Panel (I-Bus, `DLC=5`)](#41-0x460--illumination-dimmer--night-panel-i-bus-dlc5)
+  - [4.2 `0x310` — ESP Button, Service Reset & Vehicle Customizations (I-Bus, `DLC=8`)](#42-0x310--esp-button-service-reset--vehicle-customizations-i-bus-dlc8)
+  - [4.3 `0x670` — Master Clock & Date Write Command (I-Bus, `DLC=8`)](#43-0x670--master-clock--date-write-command-i-bus-dlc8)
+  - [4.4 `0x627` — GMLAN Virtual Network Management (`VNMF`, I-Bus, `DLC=8`)](#44-0x627--gmlan-virtual-network-management-vnmf-i-bus-dlc8)
+  - [4.5 `0x045` — Infotainment Security & Marriage Response (I-Bus, `DLC=8`)](#45-0x045--infotainment-security--marriage-response-i-bus-dlc8)
+  - [4.6 Secondary & Event-Driven TX Frames](#46-secondary--event-driven-tx-frames)
+- [5. ICM2 Behavioral Matrix: Input Handling & Bus Responses](#5-icm2-behavioral-matrix-input-handling--bus-responses)
+  - [5.1 Ignition, Power State & Bus Sleep Lifecycle](#51-ignition-power-state--bus-sleep-lifecycle)
+  - [5.2 Interior Dimming, Ambient Light & Night Panel](#52-interior-dimming-ambient-light--night-panel)
+  - [5.3 Master Clock Display & Time Setting](#53-master-clock-display--time-setting)
+  - [5.4 Dash Buttons, ESP/TCS OFF & Vehicle Customizations](#54-dash-buttons-esptcs-off--vehicle-customizations)
+  - [5.5 Turn-Signal Click & Audible Chime Handling](#55-turn-signal-click--audible-chime-handling)
+  - [5.6 SID Warning Evaluation, Door Display & Node-Alive Supervision](#56-sid-warning-evaluation-door-display--node-alive-supervision)
+  - [5.7 Infotainment Security & Marriage Handshake (`0x040` → `0x045`)](#57-infotainment-security--marriage-handshake-0x040--0x045)
+  - [5.8 Tech 2 GMLAN Diagnostics (`0x247` → `0x647` / `0x547`)](#58-tech-2-gmlan-diagnostics-0x247--0x647--0x547)
+- [6. Open-Source ICM2 Replacement: Keeping the Car Happy, Marrying/Unmarrying & Virtual O-Bus Emulation](#6-open-source-icm2-replacement-keeping-the-car-happy-marryingunmarrying--virtual-o-bus-emulation)
+  - [6.1 Minimum Bus Contract to Keep the Car Happy](#61-minimum-bus-contract-to-keep-the-car-happy)
+  - [6.2 Marrying (`Add`) & Unmarrying (`Remove`) Implementation](#62-marrying-add--unmarrying-remove-implementation)
+  - [6.3 Emulating a Working O-Bus (MOST25 Optical Ring) With No Physical Ring](#63-emulating-a-working-o-bus-most25-optical-ring-with-no-physical-ring)
+  - [6.4 Platform-Agnostic C99 Reference Implementation](#64-platform-agnostic-c99-reference-implementation)
+- [Notes](#notes)
+  - [My build](#my-build)
+
+
 
 > [!CAUTION]
 > **Disclaimer:** This software is provided "as is", without warranty of any kind. I am not responsible for any damage, data loss, or other consequences resulting from your use of this project. Use at your own risk.
 >
-> **Hardware Note:** Removing or disconnecting the ICM2 will disable its infotainment/control functions and may affect connected bus or SID behavior—see **Section 1.6** for wire passthrough details and verify your wiring and fail-safes before testing on a vehicle.
+> **Hardware Note:** Removing or disconnecting the ICM2 will disable its infotainment/control functions and may affect connected bus or SID behavior—see **[1.6 Bus & Power Pins (Pins 1–10)](#16-bus--power-pins-pins-110)** for wire passthrough details and verify your wiring and fail-safes before testing on a vehicle.
 
-These are pictures of the progress I made in my car before finally giving up and tearing down the binary file.  It's very easy to integrate gocan with this all so you can have a USB interface as well that can work with as a SAE J2534 pass-thru interface(USB access at ICM2).  I have one ESP32 S3 with a 3.5" IPS screen in my ICM2 front pannel, and two ESP32 C6 wired two it in serial(C6#1 I-Bus transceiver, C6#2 P-Bus(VP230) and SID(vp230).  
-<img src="/images/johnscar/sleep.png" alt="Custom ICM2" width="600" />
-<img src="/images/johnscar/mpgscreen.png" alt="WIP" width="600" />
-<img src="/images/johnscar/dtc.png" alt="DTC reader with goCan" width="600" />
 
 ## Support
 
@@ -21,6 +60,7 @@ If you find this project useful and want to fuel more 3AM builds, consider [buyi
 Open-source technical reference for the Saab 9-3 NG **Infotainment Control Module 2 (ICM2)**, reverse-engineered from factory GlobalTIS firmware (`vip_icm2.gbf`, SW Part Number `12782531 AA`, build `VIP405_ICM2-2.1.5.RC1`) and cross-verified against live vehicle bus captures.
 
 This information will allow you to replace the ICM2 and various other onboard audio equipment without upsetting trionic engine management.
+---
 ---
 
 
@@ -573,3 +613,32 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
   return false;
 }
 ```
+
+
+#  Notes:
+
+It's very easy to integrate gocan-master, trionic-master, and saab-03-06-sid-hpd-main with this.
+
+You can have a USB interface as well that can work as a SAE J2534 pass-thru interface(USB access at ICM2).
+
+I have integrated:
+Comfort blinkers(+additional lights(fogs) on blinking sequence)
+3 blink hold for the higher middle brake light(it blinks three times and holds the brake light)
+read DTCs and log everything(p and i) messages to SD card
+
+
+
+##  My build:
+
+ESP32 S3 with a 3.5" IPS screen in my ICM2 front pannel
+ESP32 C6 #1 P-Bus(VP230) + SID(vp230) + DS1339 RTC module(I've got a killswitch on car to fight drain).
+ESP32 C6 #2 
+
+  
+These are pictures of the progress I made in my car before finally giving up and tearing down the binary file.  I'll attach new photos when updated.
+
+<img src="/images/johnscar/sleep.png" alt="Custom ICM2" width="600" />
+
+<img src="/images/johnscar/mpgscreen.png" alt="WIP" width="600" />
+
+<img src="/images/johnscar/dtc.png" alt="DTC reader with goCan" width="600" />
