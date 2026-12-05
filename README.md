@@ -631,7 +631,7 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 * **ESP32-C6 #1:** Handles I-Bus (TH8056) and a DS1339 RTC module (paired with a kill switch to prevent parasitic drain).
 * **ESP32-C6 #2:** Handles P-Bus (VP230) and SID (VP230
 
-* **TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers) work great on breakout boards(3.3 logic level voltage).
+TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers) work great on breakout boards(3.3 logic level voltage).
 
 These photos show the in-car progress before tearing down the firmware binary. Newer photos will be added as the build updates.
 
