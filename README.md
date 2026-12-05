@@ -630,6 +630,8 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
   * Comfort blinkers (including fog / auxiliary lighting in the blink sequence)
   * 3-blink hold on the center high-mount brake light (three blinks followed by a solid hold)
   * DTC reading and full P-Bus / I-Bus logging to SD card
+  
+  
 TH8056KDC-AAA-008-RE (8-SOIC single-wire CAN transceivers) work great on breakout boards(3.3 logic level voltage).
 
 These photos show the in-car progress before tearing down the firmware binary. Newer photos will be added as the build updates.
