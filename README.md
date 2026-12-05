@@ -1,11 +1,14 @@
 # openICM2
 
+
+> [!CAUTION]
+> **Disclaimer:** This software is provided "as is", without warranty of any kind. I am not responsible for any damage, data loss, or other consequences resulting from your use of this project. Use at your own risk.
+
+
+
 ## Support
 
 If you find this project useful and want to fuel more 3AM builds, consider [buying me a coffee / donating via PayPal](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD).
-
-
-
 
 
 
@@ -18,7 +21,7 @@ Open-source technical reference for the Saab 9-3 NG **Infotainment Control Modul
 
 ---
 
-## 1. System & Bus Architecture
+## 1.1 System & Bus Architecture
 
 The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC V850/SF1** microcontroller executing a 48-task cooperative RTOS driven by a **10 ms base tick**. It acts as the sole gateway between the vehicle's CAN networks, the dash-top SID display, and the optical infotainment ring:
 
@@ -28,6 +31,54 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC V850/
 | **Channel 1: I-Bus** | Single-Wire CAN (GMLAN SWCAN + HVWU) | 33.333 kbps | Primary body/interior bus: 67 RX IDs, 11 TX IDs (dimmer, buttons, customizations, clock-set, NM, security) |
 | **SID-HPD** | UART over CAN physical layer | 115,200 bps | Dedicated link to dash-top SID (`384×64` px green LCD + `64×64` px orange icon zone; checksum = MSB of all non-DLC bytes) |
 | **O-Bus (MOST25)** | Plastic optical fiber ring | 22.5 MHz | Infotainment ring master controlling EHU, AMP1/AMP2, CD/CDC, DVD, CU/PU, and audible chimes/clicks |
+
+## 1.2  Diagram of the I-bus in 4D sedan
+
+![I - Bus Diagram](images/I-Bus Diagram.png)
+
+## 1.3  Diagram of the P-bus in 4D sedan
+
+![P - Bus Diagram](images/P-Bus Diagram.png)
+
+## 1.4  Diagram of the I-bus in 4D sedan
+
+![O - Bus Diagram](images/O-Bus Diagram.png)
+
+## 1.5 ICM2 Pinout (Left-Hand Drive)
+
+![ICM2 Pinout](images/ICM2pinout.png)
+
+## 1.6 Bus & Power Pins (Pins 1–10)
+
+| Pin | Connected Module / Bus | Signal Type & Function |
+| :---: | :--- | :--- |
+| **1** | I-Bus | Single-wire CAN data (33.333 kbps) |
+| **2** | I-Bus | Single-wire CAN data / pass-through |
+| **3** | P-Bus (-) | High-speed CAN Low (500 kbps) — Loop 1 |
+| **4** | P-Bus (+) | High-speed CAN High (500 kbps) — Loop 1 |
+| **5** | P-Bus (-) | High-speed CAN Low (500 kbps) — Loop 2 / pass-through |
+| **6** | P-Bus (+) | High-speed CAN High (500 kbps) — Loop 2 / pass-through |
+| **7** | SID (541) Pin 10 | SID differential communication bus (-) |
+| **8** | SID (541) Pin 9 | SID differential communication bus (+) |
+| **9** | SID (541) | +5V Wake-Up signal supplied by ICM to SID |
+| **10** | Ground (G43) | Main chassis ground (right of knee member) |
+
+## 1.7 SIDC & Auxiliary Pins (Pins 11–20)
+
+| Pin | Connected Module / Bus | Signal Type & Function |
+| :---: | :--- | :--- |
+| **11** | SIDC (737) Pin 1 | INFO knob rotary input A (5V pull-up; grounded by SIDC when turned) |
+| **12** | SIDC (737) Pin 2 | INFO knob rotary input B (5V pull-up; grounded by SIDC when turned) |
+| **13** | SIDC (737) Pin 3 | +5V power supply output from ICM to SIDC |
+| **14** | SIDC (737) Pin 4 | Button press & rheostat PWM input (5V, 960 Hz square wave; 10%–90% duty cycle encodes button presses) |
+| **15** | SIDC (737) Pin 5 | Illumination brightness PWM input (5V, 960 Hz square wave from rheostat) |
+| **16** | SIDC (737) Pin 6 | System ground supplied by ICM to SIDC |
+| **17** | SIDC (737) Pin 7 | +5V Wake-Up line between ICM and SIDC |
+| **18** | Not Connected | Unused / empty cavity in OEM harness |
+| **19** | Not Connected | Unused / empty cavity in OEM harness |
+| **20** | Battery (+30) | Constant +12V supply from dashboard fuse box (22) pin 14 via Fuse 14 |
+
+> * **SIDC PWM:** Rheostat and button lines use a **5V, 960 Hz** square wave—scale 5V signals down to **3.3V** before feeding ESP32/MCU GPIOs.
 
 ### Firmware CAN ID Encoding
 
