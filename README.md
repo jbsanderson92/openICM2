@@ -617,7 +617,7 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 ## Notes
 
 * **Library Integration:** Easily integrates `gocan-master`, `trionic-master`, and `saab-03-06-sid-hpd-main`.
-* **USB / J2534 Pass-Thru:** ESP32 S3 Supports a USB interface at the ICM2 that can act as an SAE J2534 pass-through interface.
+* **ESP32 S3 USB / J2534 Pass-Thru:** You can make a USB C plug at your ICM that will let you connect to tech3win,tech2win or whatever you might like.
 
 ---
 
