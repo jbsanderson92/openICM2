@@ -1,0 +1,602 @@
+# openICM2 — 2003–2006 Saab 9-3 (9440) Infotainment Control Module 2 Protocol & Specification
+
+[![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD)
+
+Open-source, clean-room technical specification for the **Infotainment Control Module 2 (ICM2)** on the **2003–2006 Saab 9-3 (9440)** (`SW Rev. 12782531 AA`, build `VIP405_ICM2-2.1.5.RC1`, NEC `V850/SF1`), documented from bench diagnostics and live vehicle bus captures. Defines every non-security I-Bus, P-Bus, SID-HPD UART, and Virtual O-Bus (MOST25) contract required to replace the ICM2 and factory optical audio ring cleanly without triggering diagnostic faults.
+
+> [!CAUTION]
+> **Safety & Hardware Note:** This specification is provided "as is" without warranty of any kind; use at your own risk. Unplugging the ICM2 opens the physical I-Bus (`Pins 1–2`) and P-Bus (`Pins 3–4` ↔ `Pins 5–6`) pass-through loops in the dashboard harness and disables dash-top SID communication (`Pins 7–9`). Verify bus continuity and fail-safes before testing on a live vehicle.
+
+---
+
+## Table of Contents
+
+- [1. System Architecture & Hardware Interface](#1-system-architecture--hardware-interface)
+  - [1.1 Node Identity & Bus Summary](#11-node-identity--bus-summary)
+  - [1.2 Bus Topology Diagrams (4D Sedan)](#12-bus-topology-diagrams-4d-sedan)
+  - [1.3 ICM2 Connector Pinout (20-Pin LHD)](#13-icm2-connector-pinout-20-pin-lhd)
+- [2. MCU Architecture & Memory Map (`12782531 AA`)](#2-mcu-architecture--memory-map-12782531-aa)
+- [3. CAN Protocol Specification (TX & RX Matrices)](#3-can-protocol-specification-tx--rx-matrices)
+  - [3.1 Channel 0: P-Bus (`500 kbps`) — 23 TX Handles](#31-channel-0-p-bus-500-kbps--23-tx-handles)
+  - [3.2 Channel 1: I-Bus (`33.333 kbps`) — 10 TX Handles](#32-channel-1-i-bus-33333-kbps--10-tx-handles)
+  - [3.3 Channel 0: P-Bus (`500 kbps`) — 26 RX Handles](#33-channel-0-p-bus-500-kbps--26-rx-handles)
+  - [3.4 Channel 1: I-Bus (`33.333 kbps`) — 66 RX Handles](#34-channel-1-i-bus-33333-kbps--66-rx-handles)
+- [4. Bit-Level Frame & Signal Definitions](#4-bit-level-frame--signal-definitions)
+  - [4.1 `0x460` — Illumination, Dimmer & Night Panel (I-Bus, `DLC = 5`)](#41-0x460--illumination-dimmer--night-panel-i-bus-dlc--5)
+  - [4.2 `0x310` — ESP Button, Service Reset & Vehicle Customizations (I-Bus, `DLC = 8`)](#42-0x310--esp-button-service-reset--vehicle-customizations-i-bus-dlc--8)
+  - [4.3 `0x670` — Master Clock & Date Write Command (I-Bus, `DLC = 8`)](#43-0x670--master-clock--date-write-command-i-bus-dlc--8)
+  - [4.4 `0x627` — GMLAN Virtual Network Management (`VNMF`, I-Bus, `DLC = 8`)](#44-0x627--gmlan-virtual-network-management-vnmf-i-bus-dlc--8)
+  - [4.5 Secondary & Event-Driven TX Frames](#45-secondary--event-driven-tx-frames)
+- [5. Behavioral State Machine & Diagnostics](#5-behavioral-state-machine--diagnostics)
+  - [5.1 Ignition, Power State & Bus Sleep Lifecycle](#51-ignition-power-state--bus-sleep-lifecycle)
+  - [5.2 Interior Dimming, Clock Sync, Buttons & Audio Clicks](#52-interior-dimming-clock-sync-buttons--audio-clicks)
+  - [5.3 Tech 2 GMLAN Diagnostics (`0x247` → `0x647` / `0x547`)](#53-tech-2-gmlan-diagnostics-0x247--0x647--0x547)
+- [6. Open-Source ICM2 Replacement & Virtual O-Bus Emulation](#6-open-source-icm2-replacement--virtual-o-bus-emulation)
+  - [6.1 Minimum Bus Contract to Keep the Car Happy](#61-minimum-bus-contract-to-keep-the-car-happy)
+  - [6.2 Emulating a Healthy O-Bus (MOST25) With No Physical Optical Ring](#62-emulating-a-healthy-o-bus-most25-with-no-physical-optical-ring)
+  - [6.3 Platform-Agnostic C99 Reference Implementation](#63-platform-agnostic-c99-reference-implementation)
+- [7. SID-HPD (`115,200` bps UART) Protocol Specification](#7-sid-hpd-115200-bps-uart-protocol-specification)
+  - [7.1 Physical Layer, Half-Duplex Framing & Checksum](#71-physical-layer-half-duplex-framing--checksum)
+  - [7.2 Link, ACK/NAK & Retry State Machine](#72-link-acknak--retry-state-machine)
+  - [7.3 ICM2 → SID Transmit Commands & Control Opcodes](#73-icm2--sid-transmit-commands--control-opcodes)
+  - [7.4 SID → ICM2 Receive Responses (`0x38794`)](#74-sid--icm2-receive-responses-0x38794)
+  - [7.5 Display Geometry & Built-In Font Metrics](#75-display-geometry--built-in-font-metrics)
+  - [7.6 C99 SID-HPD Frame Packer & Checksum](#76-c99-sid-hpd-frame-packer--checksum)
+- [8. Hardware Notes & Reference Build](#8-hardware-notes--reference-build)
+- [9. Saab 9-3 (9440) Open-Source Ecosystem](#9-saab-9-3-9440-open-source-ecosystem)
+- [10. Support, Legal Notice & Disclaimer](#10-support-legal-notice--disclaimer)
+
+---
+
+## 1. System Architecture & Hardware Interface
+
+### 1.1 Node Identity & Bus Summary
+
+The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC `V850/SF1`** microcontroller executing a 48-task cooperative RTOS driven by a **10 ms base tick**. It serves as the sole gateway between the vehicle's CAN networks, the dash-top High Position Display (`SID-HPD`), and the MOST25 optical infotainment ring (`O-Bus`).
+
+| Parameter | Value |
+| :--- | :--- |
+| **Component Reference** | `736` (ICM) |
+| **Supplier / Hardware** | Delphi (`DELPH0400`, `VIP_V850`) |
+| **MCU** | NEC **`V850/SF1`** (32-bit Little-Endian, dual internal FCAN + UART1) |
+| **Software Revision** | **`12782531 AA`** (`VIP405_ICM2-2.1.5.RC1`) |
+| **Channel 0: P-Bus** | `500 kbps` High-Speed CAN (ISO 11898) — 26 RX IDs, `0x740` TX, MOST-to-OBD gateway (`0x251`–`0x25A`) |
+| **Channel 1: I-Bus** | `33.333 kbps` Single-Wire CAN (GMLAN SWCAN + HVWU) — 66 RX IDs, 10 TX IDs |
+| **SID-HPD Link** | `115,200 bps` (`8N1`) half-duplex differential UART over CAN transceiver physical layer |
+| **O-Bus (MOST25)** | `22.5 MHz` plastic optical fiber ring master (EHU `353`, AMP1 `354F`, AMP2 `354R`, CDF `355F`, DVD `729`, CU/PU `468`) |
+| **VNMF Node ID** | `0x07` (`0x627` heartbeat on I-Bus) |
+| **GMLAN Diagnostics** | Request **`0x247`** (P-Bus & I-Bus) → USDT **`0x647`**, UUDT **`0x547`**; Functional **`0x101`** |
+
+### 1.2 Bus Topology Diagrams (4D Sedan)
+
+#### I-Bus Topology (`33.333 kbps` SWCAN)
+![I-Bus Diagram](images/IBusDiagram.png)
+
+#### P-Bus Topology (`500 kbps` High-Speed CAN)
+![P-Bus Diagram](images/PBusDiagram.png)
+
+#### O-Bus Topology (`22.5 MHz` MOST25 Optical Ring)
+![O-Bus Diagram](images/OBusDiagram.png)
+
+> [!TIP]
+> **Removing the Factory Optical Ring:** See [Section 6.2](#62-emulating-a-healthy-o-bus-most25-with-no-physical-optical-ring) for emulating a healthy O-Bus purely in software so EHU/AMP/CD optical hardware can be removed with zero DTCs.
+
+### 1.3 ICM2 Connector Pinout (20-Pin LHD)
+
+<img src="images/ICM2pinout.jpg" alt="ICM2 Pinout" width="600" />
+
+#### Bus & Power Pins (Pins 1–10)
+
+| Pin | Connected Module / Bus | Signal Type & Function |
+| :---: | :--- | :--- |
+| **1** | I-Bus | Single-wire CAN data (`33.333 kbps`) — Loop side A (to `J72` / ACM / SLM / CIM) |
+| **2** | I-Bus | Single-wire CAN data (`33.333 kbps`) — Loop side B / pass-through (to ACC / BCM) |
+| **3** | P-Bus (`CAN-L`) | High-speed CAN Low (`500 kbps`) — Loop 1 (to `J73` / YRS / ESP) |
+| **4** | P-Bus (`CAN-H`) | High-speed CAN High (`500 kbps`) — Loop 1 (to `J74` / YRS / ESP) |
+| **5** | P-Bus (`CAN-L`) | High-speed CAN Low (`500 kbps`) — Loop 2 / pass-through (to CIM Pin 6) |
+| **6** | P-Bus (`CAN-H`) | High-speed CAN High (`500 kbps`) — Loop 2 / pass-through (to CIM Pin 5) |
+| **7** | SID (`541`) Pin 10 | SID-HPD differential communication bus (`-`) |
+| **8** | SID (`541`) Pin 9 | SID-HPD differential communication bus (`+`) |
+| **9** | SID (`541`) | `+5V` Wake-Up signal supplied by ICM2 to SID |
+| **10** | Ground (`G43`) | Main chassis ground (right of knee bolster) |
+
+#### SIDC & Auxiliary Pins (Pins 11–20)
+
+| Pin | Connected Module / Bus | Signal Type & Function |
+| :---: | :--- | :--- |
+| **11** | SIDC (`737`) Pin 1 | `INFO` knob quadrature rotary input A (`5V` pull-up; grounded by SIDC when turned) |
+| **12** | SIDC (`737`) Pin 2 | `INFO` knob quadrature rotary input B (`5V` pull-up; grounded by SIDC when turned) |
+| **13** | SIDC (`737`) Pin 3 | `+5V` regulated supply output from ICM2 to SIDC |
+| **14** | SIDC (`737`) Pin 4 | Button press PWM input (`5V`, `960 Hz` square wave; `~50%` idle, `~70%` `CLR`/`SET`/push, `10%`–`90%` matrix) |
+| **15** | SIDC (`737`) Pin 5 | Illumination rheostat PWM input (`5V`, `960 Hz` square wave) |
+| **16** | SIDC (`737`) Pin 6 | System reference ground supplied by ICM2 to SIDC |
+| **17** | SIDC (`737`) Pin 7 | `+5V` Wake-Up line between ICM2 and SIDC |
+| **18** | Not Connected | Empty cavity in OEM harness |
+| **19** | Not Connected | Empty cavity in OEM harness |
+| **20** | Battery (`+30`) | Constant `+12V` supply from dashboard fuse box (`22`) via Fuse 14 |
+
+> [!NOTE]
+> **Voltage Scaling for 3.3V MCUs:** SIDC button and rheostat lines (`Pins 14–15`) swing `0V–5V` at `960 Hz`. Scale down to `3.3V` (e.g., `2.5 kΩ` / `5 kΩ` divider) before feeding ESP32/STM32 GPIO inputs. When bench-testing or removing ICM2 in-car, bridge `Pin 1 ↔ Pin 2`, `Pin 3 ↔ Pin 5`, and `Pin 4 ↔ Pin 6` to preserve bus loop continuity.
+
+---
+
+## 2. MCU Architecture & Memory Map (`12782531 AA`)
+
+NEC `V850/SF1` internal and external flash layout:
+
+| Memory Block | Address Range | Size | Role & Key Structures |
+| :--- | :--- | :--- | :--- |
+| **Block 0 (Internal Code)** | `0x00004EF0`–`0x0003F64F` | `239,456 B` | `V850/SF1` RTOS kernel, FCAN0/FCAN1 drivers, SID-HPD UART1 stack (`0x38000`–`0x3B900`), `.data` init table (`0x3F164`–`0x3F418`) |
+| **Block 1 (Boot Marker)** | `0x0003FFE0`–`0x0003FFFF` | `32 B` | Internal flash validation signature |
+| **Block 2 (External Flash)** | `0x00110000`–`0x001B80C3` | `688,324 B` | FCAN descriptor tables (`0x116944`), multi-language UI strings, SID font metrics (`0x148706`, `0x148F06`), zlib `1.1.3` graphics (`0x157DE0`), application tasks (`0x160000`–`0x1B80C3`) |
+| **Block 3 (Ext Marker)** | `0x001FFFE0`–`0x001FFFFF` | `32 B` | External flash validation signature |
+
+### Descriptor CAN ID Encoding
+
+The `V850/SF1` FCAN controller (`0xFF3FF800` base) stores 11-bit standard CAN IDs left-shifted by 2 bits in the upper 16-bit halfword of each 32-bit little-endian descriptor entry:
+
+```text
+CAN_ID = (word32 >> 18) & 0x7FF
+```
+
+---
+
+## 3. CAN Protocol Specification (TX & RX Matrices)
+
+### 3.1 Channel 0: P-Bus (`500 kbps`) — 23 TX Handles
+
+Only **one** P-Bus TX handle (`0x740`) is a runtime application frame; the remaining 22 handles are GMLAN diagnostic responses for ICM2 and bridged O-Bus (MOST25) nodes.
+
+| Handle | CAN ID | DLC | Period / Trigger | Min Delay | Purpose | Example Payload (Hex) |
+| :--- | :--- | :---: | :--- | :---: | :--- | :--- |
+| `0x00` | **`0x740`** | 6 | `3000 ms` + event | `100 ms` | Dual-bus menu/aux status broadcast (mirrored on I-Bus `H[0x17]`) | `00 00 00 00 00 00` |
+| `0x01`–`0x0A` | `0x65A`–`0x651` | 8 | Event | — | O-Bus (MOST) → P-Bus USDT diagnostic responses (to `0x25A`–`0x251`) | `01 7E 00 00 00 00 00 00` |
+| `0x0B` | **`0x647`** | 8 | Event | — | ICM2 P-Bus USDT diagnostic response (to `0x247`) | `01 7E 00 00 00 00 00 00` |
+| `0x0C`–`0x15` | `0x55A`–`0x551` | 8 | Event | — | O-Bus (MOST) → P-Bus UUDT diagnostic responses (DTC/DPID stream) | `81 00 00 00 7E 00 00 00` |
+| `0x16` | **`0x547`** | 8 | Event | — | ICM2 P-Bus UUDT diagnostic response | `81 00 00 00 7E 00 00 00` |
+
+### 3.2 Channel 1: I-Bus (`33.333 kbps`) — 10 TX Handles
+
+| Handle | CAN ID | DLC | Period / Trigger | Min Delay | Purpose | Example Payload (Hex) |
+| :--- | :--- | :---: | :--- | :---: | :--- | :--- |
+| `0x17` | **`0x740`** | 6 | `3000 ms` + event | `100 ms` | Dual-bus menu/aux status broadcast (mirrors P-Bus `0x740`) | `00 00 00 00 00 00` |
+| `0x18` | **`0x670`** | 8 | Event | `100 ms` | **Master Clock & Date Write Command** (ICM2 → BCM) | `20 00 1A C0 30 70 78 00` |
+| `0x19` | **`0x647`** | 8 | Event | — | ICM2 I-Bus USDT diagnostic response (to `0x247`) | `01 7E 00 00 00 00 00 00` |
+| `0x1A` | **`0x627`** | 8 | `3000 ms` (Awake) | — | **GMLAN Virtual Network Management (`VNMF`)** — Node `0x07` | `01 00 00 00 00 00 00 00` |
+| `0x1B` | **`0x547`** | 8 | Event | — | ICM2 I-Bus UUDT diagnostic response | `81 00 00 00 7E 00 00 00` |
+| `0x1C` | **`0x460`** | 5 | `1000 ms` + event | `100 ms` | **Illumination, Dimmer, Ambient Light & Night Panel** | `00 FF FF 03 FC` |
+| `0x1D` | **`0x310`** | 8 | `3000 ms` + event | `100 ms` | **ESP Button, Service Reset & Vehicle Customizations** | `00 00 00 42 40 00 00 00` |
+| `0x1E` | **`0x200`** | 5 | Event | `200 ms` | Auxiliary status/command (`b1[5:4]` 2-bit mode, `b2`–`b3` params) | `00 10 01 00 00` |
+| `0x1F` | **`0x135`** | 1 | `100 ms` | `50 ms` | Fast variant switch status (`0x00` on standard sedans) | `00` |
+| `0x20` | **`0x100`** | 0 | Event | — | **SWCAN High-Voltage Wake-Up (`HVWU`)** empty frame | *(empty, DLC 0)* |
+
+### 3.3 Channel 0: P-Bus (`500 kbps`) — 26 RX Handles
+
+| Idx | CAN ID | DLC | Timeout | Source | Decoded Role, Flags & Bitmasks | Example Payload (Hex) |
+| :---: | :--- | :---: | :---: | :--- | :--- | :--- |
+| `00` | `0x742` | 8 | Event | Ext / BCM | 8-byte extended data transport RX | `00 00 00 00 00 00 00 00` |
+| `01` | `0x741` | 8 | Event | T8 / CIM | 8-byte powertrain/gateway data transport RX | `00 00 00 00 00 00 00 00` |
+| `02` | `0x518` | 2 | `2500 ms` | TCM | Reads `b1` (transmission ATF/status byte) | `00 01` |
+| `03` | `0x510` | 2 | `2500 ms` | T8 / CIM | Reads `b1` (slow powertrain telemetry byte) | `00 01` |
+| `04` | `0x380` | 8 | `250 ms` | ESP | Reads `b7[4]` (`(b7 & 0x1F) >> 4`) chassis status | `00 00 00 00 00 00 00 10` |
+| `05` | `0x320` | 6 | `250 ms` | TCM | `b5[7:2]` gear/mode status; `b3[0]` (`& 0x01`) = SID gearbox warning | `00 00 00 01 00 00` |
+| `06` | `0x301` | 1 | `250 ms` | T8 | `b0[3]` (`& 0x08`) = SID powertrain warning flag | `08` |
+| `07` | `0x300` | 2 | `250 ms` | T8 | `b1[7]` (`>> 7`) = driving/fuel-consumption telemetry input | `00 80` |
+| `08` | `0x2F0` | 3 | `250 ms` | CIM | `b0[0]` & `b2[4]` = driving lockout; `b0[1]`, `b1[5]`, `b2[5]` = SID warnings | `02 20 20` |
+| `09` | `0x290` | 8 | `250 ms` | ESP / YRS | 4 × 14-bit yaw/lateral/ESP values (`((hi & 0x3F) << 8) \| lo`, valid = `hi[7]`) | `80 00 80 00 80 00 80 00` |
+| `10` | `0x280` | 8 | `50 ms` | ESP / ABS | 4 × 15-bit wheel speeds (`((hi & 0x7F) << 8) \| lo`, valid = `hi[7]`) | `80 00 80 00 80 00 80 00` |
+| `11`–`20` | `0x25A`–`0x251` | 0* | — | Tester | Physical diagnostic requests bridged to O-Bus (MOST) nodes | `01 3E 00 00 00 00 00 00` |
+| `21` | `0x247` | 0* | — | Tester | ICM2 physical diagnostic request (P-Bus ISO-TP) | `01 3E 00 00 00 00 00 00` |
+| `22` | `0x180` | 4 | `30 ms` | ESP / Chassis | 16-bit BE `(b2 << 8) \| b3`, valid = `b0[6]` | `40 00 03 E8` |
+| `23` | `0x120` | 3 | `30 ms` | T8 / CIM | 12-bit `(b1 << 4) \| (b2 >> 4)`, valid = `b0[7]` | `80 00 00` |
+| `24` | `0x110` | 4 | `30 ms` | T8 | 16-bit BE RPM `(b1 << 8) \| b2`, valid = `b0[7]`; `b3 > 0xCC` = driving lockout | `80 00 00 00` |
+| `25` | `0x101` | 8 | — | Tester | Functional GMLAN diagnostic broadcast (P-Bus) | `01 3E 00 00 00 00 00 00` |
+
+### 3.4 Channel 1: I-Bus (`33.333 kbps`) — 66 RX Handles
+
+| Idx | CAN ID | DLC | Timeout | Source | Decoded Role, Flags & Bitmasks | Example Payload (Hex) |
+| :---: | :--- | :---: | :---: | :--- | :--- | :--- |
+| `00`–`03` | `0x75B`, `0x74E`, `0x745`, `0x741` | 8 | — | SPA / ACC / CIM | Multi-frame / extended module status RX | `00 00 00 00 00 00 00 00` |
+| `04`–`05` | **`0x700`**, **`0x690`** | 8 | — | CIM / BCM | **ASCII VIN:** `0x690` = chars 2–9, `0x700` = chars 10–17 | `53 33 46 44 34 39 59 32` |
+| `06` | `0x680` | 8 | — | BCM | **Extended Clock/Calendar Sync:** `b0[7:5]` mode, `b2` Yr, `b3[7:4]` Mo, `b4[7:3]` Day, `b5[7:3]` Hr, `b6` Min, `b7[7:2]` Sec | `C1 08 1A C0 30 70 1E 04` |
+| `07`–`25` | **`0x582`**–**`0x570`** | 1 | — | Body Nodes | **19 Node-Alive Monitors:** `b0 >> 5` (3-bit state; healthy = `1` → `0x20`) | `20` |
+| `26` | `0x535` | 3 | `2500 ms` | BCM / MIU | Fuel level & warning: `b0[5]` (`0x20`) active; `b1`–`b2` fuel data | `20 80 00` |
+| `27` | `0x532` | 3 | `2500 ms` | BCM | `b0[7:5]` mode (`1`/`3` active); `b0[4,3,2]` = SID body warnings | `20 00 00` |
+| `28` | **`0x530`** | 7 | `2500 ms` | TPMS | **TPMS 4-Corner Status:** `b0` & `b1` corner nibbles (`2` = Low, `3` = Flat); `b6[7]` fault | `01 01 00 00 00 00 00` |
+| `29` | **`0x520`** | 6 | `2500 ms` | BCM | **Master Clock:** `b0`=Yr(`+2000`), `b1[3:0]`=Mo, `b2[4:0]`=Day, `b3[4:0]`=Hr, `b4[5:0]`=Min, `b5[5:0]`=Sec, `b5[7]`=Invalid | `1A 0C 06 0E 1E 2D` |
+| `30` | **`0x500`** | 3 | `7500 ms` | BCM / SPA | `b0[1]` = SPA / external audio mute & chime request; `b1`–`b2` params | `02 00 00` |
+| `31` | **`0x490`** | 2 | `7500 ms` | BCM | **Door / Trunk / Hood Ajar:** `b0` & `b1` ajar/chime bits; FL/FR swapped by `0x210` `b5[7]` | `00 00` |
+| `32` | `0x481` | 1 | `7500 ms` | Body | Body sensor / alarm status | `00` |
+| `33` | **`0x480`** | 1 | `7500 ms` | DSM | `b0[0]` (`& 0x01`) = Driver seat memory / driver profile status | `00` |
+| `34` | `0x470` | 1 | `7500 ms` | SRM | Sunroof / roof module status (`(b0 & 0x0F) >> 2`) | `00` |
+| `35` | `0x450` | 5 | `2500 ms` | MIU | **Odometer / Trip Counter:** `b0[7]` (`0x80`) valid; `b1..b4` = 32-bit value | `80 00 02 49 F0` |
+| `36` | `0x445` | 4 | `2500 ms` | BCM | **Ambient Outside Temp:** `b1` = scaled temperature (`raw / 2 - 40 °C`) | `00 64 00 00` |
+| `37` | **`0x440`** | 3 | `7500 ms` | BCM | **Body & Lighting Warnings (13 bits):** `b0[6,0]`, `b1[7:5,4,3,1]`, `b2[7:0]` | `00 00 00` |
+| `38` | `0x430` | 1 | `3000 ms` | Body | `b0[3]` (`& 0x08`) = powertrain-gated warning | `00` |
+| `39` | `0x400` | 3 | `2500 ms` | ACC | Climate / A/C compressor & fan request (`b0[2:1]`) | `00 00 00` |
+| `40` | `0x390` | 4 | `7500 ms` | MIU / CIM | `b0[1]` (`& 0x02`) = ignition-gated cluster warning; `b1`–`b3` status | `00 01 00 00` |
+| `41` | **`0x380`** | 6 | `7500 ms` | REC | `b0[5]` (`0x20`) = **Brake switch**; `b2` & `b3[7]` = 8-ch rear bulb-out warnings | `20 00 00 00 00 00` |
+| `42` | **`0x370`** | 3 | `7500 ms` | UEC | `b1[7]` (`0x80`) = **Parking/Headlights ON** (dimmer gate); front lamp/fog warnings | `00 80 00` |
+| `43` | `0x350` | 3 | `7500 ms` | RRDM | Rear Right Door Module status (`b0[1:0]`); `b2[5]` = warning flag | `01 00 00` |
+| `44` | `0x340` | 3 | `7500 ms` | RLDM | Rear Left Door Module status (`b0[1:0]`); `b2[5]` = warning flag | `01 00 00` |
+| `45` | `0x330` | 2 | `7500 ms` | PDM | Passenger Door Module status (`b1[5:4]`); `b0[1]` = warning flag | `00 10` |
+| `46` | `0x320` | 6 | `7500 ms` | DDM / CIM | Driver Door / Central Lock status (`b0[1:0]`); `b5[6]` = warning flag | `01 00 00 00 00 00` |
+| `47` | `0x300` | 2 | `2500 ms` | BCM | Exterior light command (`b1`: `0x10` Low, `0x20` High); `b1[3]` = warning | `00 10` |
+| `48` | **`0x290`** | 5 | `2500 ms` | CIM | **Column Stalks & Dimmer:** `b3` dimmer/rheostat; `b4[6]` (`0x40`) L, `b4[7]` (`0x80`) R | `00 00 00 80 40` |
+| `49` | **`0x247`** | 0* | — | Tester | **ICM2 Physical Diagnostic Request (I-Bus ISO-TP)** | `01 3E 00 00 00 00 00 00` |
+| `50` | `0x230` | 1 | `7500 ms` | CIM | Bridged gear display (`b0[6:4]`) & `b0[7]` transmission warning | `00` |
+| `51` | `0x220` | 8 | `7500 ms` | CIM | Steering / comfort gateway status (`b0[4,3,1]`, `b7[4:0]`) | `10 00 00 00 00 00 00 00` |
+| `52` | **`0x211`** | 4 | Event | BCM | **Turn-Signal Audio Click Trigger:** `b2` (`0xA8` L / `0x54` R / `0xFC` Haz), `b3 >> 1` ticks | `00 00 A8 43` |
+| `53` | **`0x210`** | 8 | `7500 ms` | BCM / CIM | Body & ESP indicator (`b0[6:5]`), variant (`b4[6:3]`), **`b5[7]` = LHD/RHD** | `00 00 00 00 00 00 00 00` |
+| `54` | `0x190` | 1 | `2500 ms` | Body | `b0[7]` & `b0[6]` warning flags | `00` |
+| `55` | `0x183` | 3 | Event | SPA | **Parking Assistance (SPA):** `b0[7:6]==1` & `b0[5]` gates `b0[4:2]` SID alerts | `00 00 00` |
+| `56` | `0x180` | 5 | `2500 ms` | CIM / SPA | Bridged drivetrain / turbo load & auxiliary status | `00 00 00 00 00` |
+| `57` | `0x170` | 3 | `7500 ms` | CIM | Bridged coolant temp (`b1 = T_C + 40`), warnings (`b0[1:0]`), service ack (`b2 == 0xFF`) | `00 82 00` |
+| `58` | `0x160` | 1 | `2500 ms` | CIM | Powertrain / A/C warning flags (`b0[4]`, `b0[0]`) | `00` |
+| `59` | `0x140` | 5 | `2500 ms` | CIM | Ignition / crank / charging status | `01 00 00 00 00` |
+| `60` | **`0x108`** | 6 | `2500 ms` | CIM | **Bridged Powertrain:** `b0[0]` running, `b1:b2` RPM, `b3:b4` km/h×10, `b5[0]` MIL | `01 03 52 00 00 00` |
+| `61` | `0x101` | 0* | — | Tester | Functional GMLAN diagnostic broadcast (I-Bus) | `01 3E 00 00 00 00 00 00` |
+| `62` | **`0x091`** | 4 | `2500 ms` | CIM / ESP | `b1[7]` (`0x80`) = **Brake switch**; ABS/EBD/cruise warning flags | `00 80 00 00` |
+| `63` | **`0x090`** | 1 | `2500 ms` | SLM / ISM | Ignition Switch / Steering Lock status (`b0[7]` active, `b0[6]` fault after 1 s settle) | `80` |
+| `64` | `0x070` | 2 | `2500 ms` | ACM (SDM) | Airbag / SRS warning flags (`b0[7]`, `b0[5]`) | `00 00` |
+| `65` | **`0x060`** | 3 | `2500 ms` | CIM | **Master Ignition & Battery:** `b0:b1` (`0000` Off, `4000` Key-In, `0020` Acc, `0060` On, `00A0` Run); `b2` = battery V | `00 60 8A` |
+
+*\*`DLC = 0` in RX descriptor tables denotes variable-length ISO 15765-2 (ISO-TP) frame acceptance.*
+
+---
+
+## 4. Bit-Level Frame & Signal Definitions
+
+### 4.1 `0x460` — Illumination, Dimmer & Night Panel (I-Bus, `DLC = 5`)
+
+Transmitted every **1000 ms** plus on-change (`100 ms` minimum inter-frame delay).
+
+| Byte | Bits | Signal | Encoding & Behavior |
+| :---: | :---: | :--- | :--- |
+| **0** | `7` (`0x80`) | `AmbientInvalid` | `0` = dash phototransistor valid, `1` = sensor fault/invalid |
+| **0** | `6` (`0x40`) | `NightPanelActive` | `0` = normal illumination, `1` = **Night Panel ON** |
+| **0** | `5:0` | Reserved | `0` |
+| **1** | `7:0` | `ClusterBrightness` | `0x00`–`0xFF` (`0`–`100%`) MIU backlighting; forced to `0x00` when `0x370` `b1[7] == 0` |
+| **2** | `7:0` | `SwitchBrightness` | `0x00`–`0xFF` (`0`–`100%`) cabin switch backlighting; scaled down in Night Panel; `0x00` when lights OFF |
+| **3** | `7:0` | `AmbientLightLevel` | `0x00`–`0xFF` filtered dash phototransistor reading |
+| **4** | `7:0` | `DisplayBrightness` | `0x00`–`0xFF` LCD / SID-HPD brightness (also sent on SID UART opcode `0x80`) |
+
+- **Full Brightness, Night Panel OFF:** `00 FF FF 03 FC`
+- **Dimmed, Night Panel ON:** `40 40 20 03 40`
+
+### 4.2 `0x310` — ESP Button, Service Reset & Vehicle Customizations (I-Bus, `DLC = 8`)
+
+Transmitted every **3000 ms** plus immediately (`100 ms` min delay) on button edge or menu change. Factory idle payload: **`00 00 00 42 40 00 00 00`**.
+
+| Byte | Bits | Signal | Encoding & Behavior |
+| :---: | :---: | :--- | :--- |
+| **0** | `7:6` | `AuxValidity` | `b0[7]` = `b5[5]` invalid; `b0[6]` = `b5[4]` invalid (`0` = valid) |
+| **0** | `5:4` (`0x30`) | `UnitConfig` | `1` (`0x10`) Metric or `2` (`0x20`) Imperial/US display & climate units |
+| **0** | `3:1` | `CustomOpt_0_1` | `b0[3]` (`0`/`1`), `b0[2:1]` (`0b00` or `0b11`) |
+| **0** | `0` (`0x01`) | `ServiceResetReq` | `1` = request service reset; cleared once `0x108` online & `0x170` `b2 == 0xFF` |
+| **1** | `5, 4, 2` | `CustomOpt_2_4` | Speed-warning / alarm / chime user options |
+| **1** | `0` (`0x01`) | **`EspOffButton`** | Momentary dash **ESP/TCS OFF** switch (`1` = pressed, `0` = released) |
+| **2** | `7:0` | Reserved | `0x00` |
+| **3** | `7:6, 4:2, 1:0` | `CustomOpt_5_7` | Factory defaults: `b3[7:6]=1` (`0x40`), `b3[4:2]=0`, `b3[1:0]=2` (`0x02`) → `0x42` |
+| **4** | `6, 5, 4:2` | `CustomOpt_8_10` | Rain sensor / climate / wipe options (factory default `0x40`) |
+| **5** | `5, 4, 3:2` | `AuxControls` | `b5[5]` latched switch toggle; `b5[4]` aux flag; `b5[3:2]` 2-bit mode (holds VN `0x0B` 6 s) |
+| **6** | `7:4` (`0xF0`) | `DoorLockMask` | Programmable central-locking preference mask (default `0x00`) |
+| **7** | `7:4` (`0xF0`) | `AuxStatusFlags` | Two value/validity pairs: `b7[7:6]` and `b7[5:4]` |
+
+### 4.3 `0x670` — Master Clock & Date Write Command (I-Bus, `DLC = 8`)
+
+Event-driven (`100 ms` min delay) command sent to BCM whenever the user sets time/date (or when an external RTC corrects BCM after battery disconnect).
+
+| Byte | Bits | Field | Encoding / Range |
+| :---: | :---: | :--- | :--- |
+| **0** | `7:5` | `CommandMode` | `(cmd & 0x07) << 5` (`1` → `0x20` = write clock/date) |
+| **0–1** | `0[4:0], 1[7:0]` | `Params` | `0x00` for standard clock write |
+| **2** | `7:0` | `Year` | `year - 2000` (e.g., `2026` → `0x1A`) |
+| **3** | `7:4` | `Month` | `(month & 0x0F) << 4` (`1`–`12`, e.g., Dec = `0xC0`) |
+| **4** | `7:3` | `Day` | `(day & 0x1F) << 3` (`1`–`31`) |
+| **5** | `7:3` | `Hour` | `(hour & 0x1F) << 3` (`0`–`23`) |
+| **6** | `7:2` | `Minute` | `(minute & 0x3F) << 2` (`0`–`59`) |
+| **7** | `7:2, 1` | `Second` / `Invalid` | `((second & 0x3F) << 2) \| (invalid ? 0x02 : 0x00)` |
+
+### 4.4 `0x627` — GMLAN Virtual Network Management (`VNMF`, I-Bus, `DLC = 8`)
+
+Sent immediately on Virtual Network activation (`b0 = 0x01`), then every **3000 ms** (`b0 = 0x00`) while awake. Halted on key-OFF so I-Bus sleeps after **8000 ms**.
+
+| Byte | Value | Meaning |
+| :---: | :---: | :--- |
+| **0** | `0x01` / `0x00` | `0x01` = Initial activation (`VNMF_Init`); `0x00` = Periodic keep-alive (`VNMF_Cont`) |
+| **1–2** | Bitmask | Active Virtual Networks requested by Node `0x07` (`VN 0–7` in `b1`, `VN 8–11` in `b2`) |
+| **3–7** | `00 00 00 00 00` | Reserved padding |
+
+### 4.5 Secondary & Event-Driven TX Frames
+
+- **`0x740` (P-Bus & I-Bus, `DLC = 6`, `3000 ms` + event):** Dual-bus infotainment/menu state (`00 00 00 00 00 00` idle).
+- **`0x135` (I-Bus, `DLC = 1`, `100 ms`):** Active on `0x210` `b4[6:3] == 3` variants (`0x00` idle).
+- **`0x200` (I-Bus, `DLC = 5`, Event):** Auxiliary body/horn/washer command (`b1[5:4]` mode, `b2`–`b3` params).
+- **`0x100` (I-Bus, `DLC = 0`, Event):** Empty SWCAN High-Voltage Wake-Up (`HVWU`) pulse frame.
+
+---
+
+## 5. Behavioral State Machine & Diagnostics
+
+### 5.1 Ignition, Power State & Bus Sleep Lifecycle
+- **Wake:** When CIM `0x060` leaves `00 00`, ICM2 asserts HVWU (`0x100` if initiating wake), sends `0x627` (`01 ...`), wakes SID (`Pin 9 = +5V`), and maintains periodic `0x627`, `0x460`, `0x310`, and `0x740`.
+- **Sleep:** When `0x060` returns to `00 00` and all Virtual Networks clear, ICM2 halts **all** periodic CAN TX and drops SID wake-up so I-Bus enters low-current sleep after **8000 ms**.
+
+### 5.2 Interior Dimming, Clock Sync, Buttons & Audio Clicks
+- **Dimmer Gate (`0x370` → `0x460`):** Forces `ClusterBrightness` (`b1`) and `SwitchBrightness` (`b2`) to `0x00` whenever exterior parking/headlights (`0x370` `b1[7]`) are OFF, while keeping `DisplayBrightness` (`b4`) on daytime ambient LUTs.
+- **Master Clock (`0x520` ← BCM, `0x670` → BCM):** BCM owns `0x520` (`1 Hz`). ICM2 **never** transmits `0x520`; it sends `0x670` only to update BCM's RTC.
+- **Turn-Signal Click Synthesis (`0x211`):** On `0x211` with `b2 & 0xC0 != 0` (`0xA8` Left, `0x54` Right, `0xFC` Hazards), ICM2 triggers **Click ON**, counts `(b3 >> 1) * 10 ms` (e.g., `0x43 >> 1 = 330 ms`), and triggers **Click OFF** over audio.
+- **Warning Supervision:** Evaluates 92 warning conditions gated by ignition (`0x060`) and engine-running (`0x108` `b0[0]`), including 5 door/trunk/hood ajar states (`0x490`, FL/FR swapped by `0x210` `b5[7]`), TPMS (`0x530`), front/rear bulb-out (`0x370`/`0x380`/`0x440`), SPA (`0x183`), and 19 node-alive monitors (`0x570`–`0x582`, healthy = `0x20`).
+
+### 5.3 Tech 2 GMLAN Diagnostics (`0x247` → `0x647` / `0x547`)
+- **Transport:** ISO 15765-2 (`ISO-TP`), `5.04 s` (`504`-tick) session timeout without `0x3E` (`TesterPresent`).
+- **Channel Diagnostic Access Policy:** Read/session services (`0x04`, `0x10`, `0x1A`, `0x20`, `0x28`, `0x3E`, `0xA5`, `0xA9`, `0xAA`) are accepted on **P-Bus, I-Bus, and O-Bus**. Privileged memory/configuration/IO services (`0x23`, `0x3B`, `0xA2`, `0xAE`) are **accepted on P-Bus and O-Bus only** (rejected on I-Bus).
+- **UUDT DTC Stream (`0xA9` → `0x547`):** Streams matching DTCs as `81 <DTC_Hi> <DTC_Lo> <Symptom> <Status>` and terminates with **`81 00 00 00 7E`** (0 DTCs if sent alone).
+
+---
+
+## 6. Open-Source ICM2 Replacement & Virtual O-Bus Emulation
+
+### 6.1 Minimum Bus Contract to Keep the Car Happy
+
+| Bus | CAN ID | Period / Trigger | Required Behavior |
+| :--- | :--- | :--- | :--- |
+| **I-Bus** | **`0x460`** (`DLC = 5`) | `1000 ms` + change | Broadcast dimmer/Night Panel; force `b1`/`b2 = 0x00` when `0x370` `b1[7] == 0` |
+| **I-Bus** | **`0x310`** (`DLC = 8`) | `3000 ms` + change | Broadcast `00 00 00 42 40 00 00 00`; assert `b1[0]` for ESP OFF and `b0[0]` for service reset |
+| **I-Bus** | **`0x627`** (`DLC = 8`) | `3000 ms` (Awake) | Send `01 00 ...` on wake, `00 00 ...` every 3 s while `0x060 != 00 00`; **halt on key-OFF** |
+| **I-Bus** | **`0x670`** (`DLC = 8`) | Event | Send once to set BCM RTC when `0x520` `b5[7]` is set or user edits time |
+| **I-Bus** | **`0x211`** (RX only) | Event | Synthesize audible turn-signal clicks locally (`(b3 >> 1) * 10 ms`) if O-Bus is removed |
+| **P-Bus** | **`0x740`** + Diag | `3000 ms` / Event | Optional `0x740` + `0x247`/`0x251`–`0x25A` responder for Tech 2 zero-DTC scans |
+
+### 6.2 Emulating a Healthy O-Bus (MOST25) With No Physical Optical Ring
+**ICM2 is the sole gateway to the MOST25 optical ring**—no other CAN module touches optical fiber. To delete the physical O-Bus cleanly:
+1. Report zero MOST ring-break DTCs on ICM2 (`0x247` `0xA9` → `0x547`: `81 00 00 00 7E`).
+2. Intercept Tech 2 P-Bus diagnostic requests on **`0x251`–`0x25A`** for configured O-Bus slaves (EHU, AMP1, AMP2, CDC, etc.) and answer directly on **`0x651`–`0x65A`** (USDT `0x7E`/`0x50`/`0x60`/`0x44`) and **`0x551`–`0x55A`** (UUDT `81 00 00 00 7E`).
+3. Synthesize `0x211` blinker clicks and `0x490`/`0x440`/`0x500` chimes locally.
+
+### 6.3 Platform-Agnostic C99 Reference Implementation
+
+```c
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+/* 1. I-Bus 0x460 (DLC = 5): Illumination, Dimmer, Ambient & Night Panel */
+static inline void icm2_pack_0x460(uint8_t out[5], bool ambient_invalid,
+                                   bool night_panel, uint8_t cluster_lvl,
+                                   uint8_t switch_lvl, uint8_t ambient_lvl,
+                                   uint8_t display_lvl) {
+    out[0] = (uint8_t)((ambient_invalid ? 0x80u : 0x00u) |
+                       (night_panel     ? 0x40u : 0x00u));
+    out[1] = cluster_lvl; /* Force 0x00 when 0x370 (b1 & 0x80) == 0 */
+    out[2] = switch_lvl;  /* Force 0x00 when 0x370 (b1 & 0x80) == 0 */
+    out[3] = ambient_lvl;
+    out[4] = display_lvl;
+}
+
+/* 2. I-Bus 0x310 (DLC = 8): ESP Button, Service Reset & Factory Customizations */
+static inline void icm2_pack_0x310(uint8_t out[8], bool esp_pressed,
+                                   bool service_reset_req) {
+    static const uint8_t defaults[8] = {
+        0x00u, 0x00u, 0x00u, 0x42u, 0x40u, 0x00u, 0x00u, 0x00u
+    };
+    memcpy(out, defaults, 8);
+    if (service_reset_req) out[0] |= 0x01u;
+    if (esp_pressed)       out[1] |= 0x01u;
+}
+
+/* 3. I-Bus 0x670 (DLC = 8): Master Clock & Date Write Command (to BCM) */
+static inline void icm2_pack_0x670(uint8_t out[8], uint8_t cmd_mode,
+                                   uint16_t year, uint8_t month, uint8_t day,
+                                   uint8_t hour, uint8_t minute, uint8_t second,
+                                   bool invalid) {
+    out[0] = (uint8_t)((cmd_mode & 0x07u) << 5);
+    out[1] = 0x00u;
+    out[2] = (uint8_t)(year >= 2000u ? (year - 2000u) : year);
+    out[3] = (uint8_t)((month  & 0x0Fu) << 4);
+    out[4] = (uint8_t)((day    & 0x1Fu) << 3);
+    out[5] = (uint8_t)((hour   & 0x1Fu) << 3);
+    out[6] = (uint8_t)((minute & 0x3Fu) << 2);
+    out[7] = (uint8_t)(((second & 0x3Fu) << 2) | (invalid ? 0x02u : 0x00u));
+}
+
+/* 4. I-Bus 0x627 (DLC = 8): GMLAN VNMF Keep-Alive (Halt when sleeping) */
+static inline void icm2_pack_0x627(uint8_t out[8], bool is_init, uint16_t vn_mask) {
+    memset(out, 0, 8);
+    out[0] = is_init ? 0x01u : 0x00u;
+    out[1] = (uint8_t)(vn_mask & 0xFFu);
+    out[2] = (uint8_t)((vn_mask >> 8) & 0xFFu);
+}
+
+/* 5. P-Bus Virtual O-Bus Responder (0x251-0x25A -> 0x651-0x65A / 0x551-0x55A) */
+static inline bool icm2_virtual_obus_diag(uint16_t rx_can_id,
+                                          const uint8_t rx_data[8],
+                                          uint16_t virtual_node_mask,
+                                          uint16_t *out_can_id,
+                                          uint8_t out_data[8]) {
+    if (rx_can_id < 0x251u || rx_can_id > 0x25Au) return false;
+    uint8_t slot = (uint8_t)(rx_can_id - 0x251u);
+    if ((virtual_node_mask & (1u << slot)) == 0u) return false;
+    if ((rx_data[0] & 0xF0u) != 0x00u) return false;
+
+    uint8_t sid = rx_data[1];
+    memset(out_data, 0, 8);
+
+    if (sid == 0xA9u) {
+        *out_can_id = (uint16_t)(0x551u + slot);
+        out_data[0] = 0x81u;
+        out_data[4] = 0x7Eu;
+        return true;
+    }
+
+    *out_can_id = (uint16_t)(0x651u + slot);
+    switch (sid) {
+        case 0x3Eu: out_data[0] = 0x01u; out_data[1] = 0x7Eu; return true;
+        case 0x10u: out_data[0] = 0x01u; out_data[1] = 0x50u; return true;
+        case 0x20u: out_data[0] = 0x01u; out_data[1] = 0x60u; return true;
+        case 0x04u: out_data[0] = 0x01u; out_data[1] = 0x44u; return true;
+        case 0x28u: out_data[0] = 0x01u; out_data[1] = 0x68u; return true;
+        default:
+            out_data[0] = 0x03u; out_data[1] = 0x7Fu;
+            out_data[2] = sid;   out_data[3] = 0x11u;
+            return true;
+    }
+}
+
+/* 6. I-Bus 0x211 (DLC = 4) Decoder: Turn-Signal Audible Click Trigger */
+static inline bool icm2_decode_0x211_click(const uint8_t in[4],
+                                           uint16_t *on_duration_ms) {
+    if ((in[2] & 0xC0u) != 0u) {
+        *on_duration_ms = (uint16_t)((in[3] >> 1) * 10u);
+        return true;
+    }
+    return false;
+}
+```
+
+---
+
+## 7. SID-HPD (`115,200` bps UART) Protocol Specification
+
+Documented from `V850/SF1` `UART1` (`0xFFFFF210`–`0xFFFFF21E` / `0xFFFFF244`–`0xFFFFF24E`) and the HPD protocol engine at `0x38000`–`0x3B900` (`12782531 AA`).
+
+### 7.1 Physical Layer, Half-Duplex Framing & Checksum
+
+- **Transceiver & Pins:** Differential CAN physical layer driven by `UART1` (`115,200 bps`, `8N1`, half-duplex single shared differential pair on ICM2 `Pin 7 (-)` and `Pin 8 (+)`) plus `+5V` hardware wake-up on `Pin 9`. Since RX is bridged to TX on the transceiver, ICM2 suppresses/discards local TX echo in `0x3980E`.
+- **Packet Framing (`0x3934A` / `0x394CC`):**
+  ```text
+  [ DLC ] [ Payload[0] (Opcode) ] [ Payload[1 .. DLC-1] ] [ Checksum ]
+  ```
+  - `DLC`: Number of payload bytes (`1 .. 250`), excluding `DLC` itself and `Checksum`.
+  - `Checksum`: Unsigned 8-bit sum of `DLC` plus all payload bytes:
+    ```text
+    Checksum = (DLC + sum(Payload[0 .. DLC-1])) & 0xFF
+    ```
+  - **Single-Byte Link Control Tokens:** `0x1C` (`ACK`) and `0x1B` (`NAK`) are exchanged on the link layer (`0x38ACA`–`0x38C30`, `0x397BA`) to acknowledge frame receipt or request retransmission.
+
+### 7.2 Link, ACK/NAK & Retry State Machine
+
+- **Wake & Link Initialization:** Assert `Pin 9 = +5V`, wait ~`50 ms` for SID boot, initialize link/contrast/brightness (`0x80`), and begin periodic supervision (`5000`-tick / `50 s` watchdog at `0x391BA`).
+- **Stop-and-Wait Retry (`0x39052`–`0x39188`):** After transmitting a framed command, ICM2 waits `50 ms`–`100 ms` (`0x32`–`0x64` ticks) for `0x1C` (`ACK`). On timeout or `0x1B` (`NAK`), ICM2 retransmits up to 3 attempts before flagging link reset.
+
+### 7.3 ICM2 → SID Transmit Commands & Control Opcodes
+
+The HPD transmit scheduler (`0x39036`, 25 command slots) dispatches display, icon, brightness, and text updates over `0x38284` / `0x3836C` / `0x38394`:
+
+| Opcode / Group | Payload Structure | Function & Address Reference |
+| :--- | :--- | :--- |
+| **`0x1C` / `0x1B`** | Control token (`DLC = 0` / raw) | Link-layer **ACK (`0x1C`)** and **NAK (`0x1B`)** (`0x38ACA`, `0x38ADC`, `0x397BA`) |
+| **`0x15` / `0x16` / `0x17`** | `[Op] [Zone] [Mode/Flags...]` | Screen layout, active display zone & refresh trigger (`0x31C70`, `0x31D66`, `0x3A30C`) |
+| **`0x18` / `0x1D`** | `[Op] [State]` | Display power / blanking / standby control (`0x3A764`, `0x3A7D2`) |
+| **`0x20` / `0x40`** | `[Op] [X_Hi/Zone] [Y] [ASCII/Glyphs...]` | Write text / character run into `384×64` green dot-matrix region (`0x3A550`, `0x3A910`) |
+| **`0x65` / `0x66` / `0x67`** | `[Op] [Win] [X] [Y] [W] [H] [Data...]` | Clear region, draw graphics/bargraph, or blit compressed icon/bitmap (`0x3A3B0`, `0x3A782`–`0x3A7C2`) |
+| **`0x71` / `0x72`** | `[Op] [IconID] [Blink/State]` | Control `64×64` orange status/warning icon zone (`0x3A794`, `0x3A7A6`) |
+| **`0x80`** | `[0x80] [Brightness]` | **Display Backlight / Contrast Level** (`0x00`–`0xFF`, scaled from `0x460` `b4` at `0x3A2F6`, `0x3AD3C`) |
+| **`0x90` / `0x99`–`0x9F`** | `[Op] [Param...]` | Engineering / diagnostic / test-pattern & link status queries (`0x3A4BE`, `0x3B020`–`0x3B62E`) |
+
+### 7.4 SID → ICM2 Receive Responses (`0x38794`)
+
+Incoming SID packets validated by `0x39904` dispatch through the 8-way handler at `0x38794` (`0x3880A` jump table, updating status bitmasks at `0x211CE6`–`0x211CE7`):
+
+| Slot | Response Type | Behavior in ICM2 (`0x38816`–`0x38894`) |
+| :---: | :--- | :--- |
+| **1–2** | `0x11` / `0x12` Link Ready & Init Ack | Clears link-init pending bits (`& 0xFD` / `& 0xFB`) and enables normal screen updates |
+| **3–4** | Display / Buffer Status | Updates buffer-free / render-complete flags (`& 0xF7` / `& 0xEF`) |
+| **5–6** | Hardware / Thermal Fault Status | Updates LCD driver / backlight supervision flags (`& 0xDF` / `& 0xBF`) |
+| **7–8** | Firmware / Engineering Identification | Stores SID hardware/SW revision & diagnostic state (`& 0x7F` / `b5 & 0xFE`) |
+
+### 7.5 Display Geometry & Built-In Font Metrics
+
+- **Display Zones:** `384 × 64 px` green dot-matrix main text/graphics area + `64 × 64 px` amber/orange warning icon area.
+- **Font Metric Tables:** Character width and kerning tables reside in Block 2 at **`0x148706`** and **`0x148F06`** (with cell heights `19 px`, `24 px`, `25 px`, and `64 px` defined at `0x1106EA`) so ICM2 computes pixel-exact centering and truncation before streaming strings over `115,200 bps` UART.
+
+### 7.6 C99 SID-HPD Frame Packer & Checksum
+
+```c
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define SID_HPD_ACK 0x1Cu
+#define SID_HPD_NAK 0x1Bu
+
+/* Packs [DLC][Opcode][Args...][Checksum] into out_buf (requires len + 3 bytes).
+ * Returns total wire length (DLC + 2), where DLC = 1 + args_len. */
+static inline size_t sid_hpd_pack_frame(uint8_t *out_buf, uint8_t opcode,
+                                        const uint8_t *args, uint8_t args_len) {
+    uint8_t dlc = (uint8_t)(1u + args_len);
+    uint8_t sum = (uint8_t)(dlc + opcode);
+
+    out_buf[0] = dlc;
+    out_buf[1] = opcode;
+    for (uint8_t i = 0; i < args_len; ++i) {
+        out_buf[2u + i] = args[i];
+        sum = (uint8_t)(sum + args[i]);
+    }
+    out_buf[2u + args_len] = sum;
+    return (size_t)dlc + 2u;
+}
+
+/* Convenience helper: set SID-HPD brightness (opcode 0x80, 0x00..0xFF) */
+static inline size_t sid_hpd_pack_brightness(uint8_t out_buf[4], uint8_t level) {
+    return sid_hpd_pack_frame(out_buf, 0x80u, &level, 1u);
+}
+```
+
+---
+
+## 8. Hardware Notes & Reference Build
+
+- **Library Ecosystem:** Integrates cleanly with `gocan`, `trionic`, and `saab-03-06-sid-hpd`.
+- **USB-C / J2534 Pass-Thru:** Routing P-Bus and I-Bus to an ESP32-S3 USB-C port on the ICM2 faceplate provides a convenient dashboard diagnostic port for custom bus loggers and diagnostic tools.
+
+### Author's In-Car Hardware Build
+
+- **ESP32-S3:** Drives a 3.5" IPS display with microSD logger mounted in the OEM ICM2 bezel.
+- **ESP32-C6 #1:** Handles I-Bus (`TH8056KDC-AAA-008-RE` 8-SOIC SWCAN transceiver on 3.3V logic breakout) and a `DS1339` RTC (auto-restores BCM `0x520` clock via `0x670` after battery kill-switch cycles).
+- **ESP32-C6 #2:** Handles P-Bus (`SN65HVD230` / `VP230`) and SID-HPD (`VP230` differential physical layer).
+- **Custom Features:** Comfort blinkers (with fog/aux choreography), 3-blink-then-hold center high-mount stop lamp (`CHMSL`), live MPG/telemetry UI, and full P-Bus/I-Bus DTC reader & SD logger.
+
+<img src="images/johnscar/sleep.png" alt="Custom ICM2 sleep screen" width="600" />
+
+<img src="images/johnscar/mpgscreen.png" alt="Custom ICM2 MPG screen" width="600" />
+
+<img src="images/johnscar/dtc.png" alt="DTC reader using goCan" width="600" />
+
+---
+
+## 9. Saab 9-3 (9440) Open-Source Ecosystem
+
+This specification is part of the **openLAN93ng** clean-room vehicle network documentation suite:
+
+| Repository | Target Module / Tool | Bus(es) | Focus |
+| :--- | :--- | :---: | :--- |
+| **[`openLAN93ng`](https://github.com/jbsanderson92/openLAN93ng)** | **Master Vehicle Network & DIY Guide** | P + I + O + HPD | Topology, complete CAN ID directory & clean-room analysis / memory-map guide |
+| **[`openICM2`](https://github.com/jbsanderson92/openICM2)** | Infotainment Control Module 2 (`12782531 AA`) | P + I + O + HPD | *(This repository)* Dual-bus gateway, `SID-HPD` UART protocol & Virtual O-Bus emulation |
+| **[`openCIM`](https://github.com/jbsanderson92/openCIM)** | Column Integration Module (`12842079 AA`) | P + I | P↔I gateway, `SAS` (`0x130`), stalks (`0x290`/`0x2B0`/`0x2F0`) & ignition (`0x060`) |
+| **[`openECU`](https://github.com/jbsanderson92/openECU)** | Trionic 8 ECM (`55569581`) | P-Bus | Dual-`MC68332` architecture, powertrain telemetry & GMLAN diagnostics |
+| **[`openTCM`](https://github.com/jbsanderson92/openTCM)** | Aisin `AW55-50SN` TCM (`55560822 AA`) | P-Bus | `SH7055` CAN tables, Sentronic `+/-` shifting & manual-swap emulation |
+| **[`openBCM`](https://github.com/jbsanderson92/openBCM)** | Body Control Module (`12779988 AA`) | I-Bus | Exterior lights (`0x300`), blink master (`0x211`), chimes (`0x490`) & RTC (`0x520`) |
+| **[`openMIU`](https://github.com/jbsanderson92/openMIU)** | Main Instrument Unit (`12763132 AA`) | I-Bus | Cluster gauges, odometer (`0x450`), telltales & `openmiu.h` reference |
+| **[`openUEC`](https://github.com/jbsanderson92/openEUC)** | Underhood Electrical Center (`12783250 BE`) | I-Bus | Front lights (`0x370`), 4-stage `78K0` output pipeline & underhood relays |
+| **[`openREC`](https://github.com/jbsanderson92/openREC)** | Rear Electrical Center (`12772126 AE`) | I-Bus | Rear lamps/brake (`0x380`), `PROFET` PWM banks & `0xAE` CPID bitmaps |
+| **[`openACC`](https://github.com/jbsanderson92/openACC)** | Automatic Climate Control (`12758248 CA`) | I-Bus | Climate requests (`0x400`) & 63-entry `0xAE` CPID table |
+| **[`openDDM`](https://github.com/jbsanderson92/openDDM)** | Driver Door Module (`12772005 BA`) | I-Bus | Master door switches (`0x320`), LHD/RHD adaptation & `CPID 0x01` window control |
+| **[`openPDM`](https://github.com/jbsanderson92/openPDM)** | Passenger Door Module (`12772004 BA`) | I-Bus | Passenger door (`0x330`), curb-tilt mirror & `CPID 0x01` window control |
+| **[`Saab93miuPCemu`](https://github.com/jbsanderson92/Saab93miuPCemu)** | Standalone MIU Sim-Rig Controller | I-Bus | `ESP32-S3` + `TH8056` `SWCAN` bench wiring, Arduino `TWAI` & SimHub/Python |
+
+---
+
+## 10. Support, Legal Notice & Disclaimer
+
+If you find this project useful and want to fuel more 3AM clean-room builds, consider donating via PayPal:
+
+[![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD)
+
+### Legal Notice & Trademark Disclaimer
+- **Independent Clean-Room Interoperability Specification:** Created solely for vehicle diagnostics, repair, education, bench testing, and aftermarket hardware interoperability (consistent with lawful interoperability analysis principles such as 17 U.S.C. § 1201(f) and right-to-repair).
+- **No OEM Assets Distributed:** No OEM firmware images, calibration archives, copyrighted code, or proprietary diagnostic software tools are hosted, distributed, or linked in this repository.
+- **Security Exclusion:** Anti-theft, vehicle security, key-authentication, and access-control protocols are intentionally excluded from this documentation.
+- **Trademarks:** `Saab`, `General Motors`, `GMLAN`, `Tech 2`, `Trionic`, `Aisin`, `Valeo`, `Delphi`, `Freescale`/`NXP`, `Renesas`, `NEC`, `Motorola`, `ESP32`, and all referenced part numbers are trademarks or property of their respective owners and are used nominatively solely for compatibility identification. This project is independent and not affiliated with or endorsed by any manufacturer.
+- **Warranty & Safety Disclaimer:** Provided strictly **"AS IS"** without warranty of any kind, express or implied. Users are solely responsible for verifying vehicle wiring, bus termination, fusing, safety interlocks, emissions compliance, lighting/odometer regulations, and off-road or bench validation before operation. Always verify wiring, bus termination, and safety interlocks before connecting custom hardware to a vehicle.
