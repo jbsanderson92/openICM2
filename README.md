@@ -63,7 +63,7 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC `V850
 | **Channel 0: P-Bus** | `500 kbps` High-Speed CAN (ISO 11898) — 26 RX IDs, `0x740` TX, MOST-to-OBD gateway (`0x251`–`0x25A`) |
 | **Channel 1: I-Bus** | `33.333 kbps` Single-Wire CAN (GMLAN SWCAN + HVWU) — 66 RX IDs, 10 TX IDs |
 | **SID-HPD Link** | `115,200 bps` (`8N1`) half-duplex differential UART over CAN transceiver physical layer |
-| **O-Bus (MOST25)** | `22.5 MHz` plastic optical fiber ring master (EHU `353`, AMP1 `354F`, AMP2 `354R`, CDF `355F`, DVD `729`, CU/PU `468`) |
+| **O-Bus (MOST25)** | `22.5 MHz` plastic optical fiber ring master (`EHU` `353`, `CDF`/`CDCF` `355F`, `AMP1` `354F`, `AMP2` `354R`, `CDCR` `355R`, `DVD` `729`, `CU`/`PU` `468`, `DAB` `752`) |
 | **VNMF Node ID** | `0x07` (`0x627` heartbeat on I-Bus) |
 | **GMLAN Diagnostics** | Request **`0x247`** (P-Bus & I-Bus) → USDT **`0x647`**, UUDT **`0x547`**; Functional **`0x101`** |
 
@@ -89,7 +89,7 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC `V850
 
 | Pin | Connected Module / Bus | Signal Type & Function |
 | :---: | :--- | :--- |
-| **1** | I-Bus | Single-wire CAN data (`33.333 kbps`) — Loop side A (to `J72` / ACM / SLM / CIM) |
+| **1** | I-Bus | Single-wire CAN data (`33.333 kbps`) — Loop side A (to `J72` / `ISM` / `726 SLM` / `ACM` / `CIM`) |
 | **2** | I-Bus | Single-wire CAN data (`33.333 kbps`) — Loop side B / pass-through (to ACC / BCM) |
 | **3** | P-Bus (`CAN-L`) | High-speed CAN Low (`500 kbps`) — Loop 1 (to `J73` / YRS / ESP) |
 | **4** | P-Bus (`CAN-H`) | High-speed CAN High (`500 kbps`) — Loop 1 (to `J74` / YRS / ESP) |
@@ -150,9 +150,9 @@ Only **one** P-Bus TX handle (`0x740`) is a runtime application frame; the remai
 | Handle | CAN ID | DLC | Period / Trigger | Min Delay | Purpose | Example Payload (Hex) |
 | :--- | :--- | :---: | :--- | :---: | :--- | :--- |
 | `0x00` | **`0x740`** | 6 | `3000 ms` + event | `100 ms` | Dual-bus menu/aux status broadcast (mirrored on I-Bus `H[0x17]`) | `00 00 00 00 00 00` |
-| `0x01`–`0x0A` | `0x65A`–`0x651` | 8 | Event | — | O-Bus (MOST) → P-Bus USDT diagnostic responses (to `0x25A`–`0x251`) | `01 7E 00 00 00 00 00 00` |
+| `0x01`–`0x0A` | `0x65A`–`0x651` | 8 | Event | — | O-Bus (MOST25) → P-Bus USDT diag replies (`0x651=EHU`, `0x652=CDF/CDCF`, `0x653=AMP1`, `0x654=AMP2`, `0x655=CDCR`, `0x656=DVD`, `0x657=CU/PU`, `0x658=DAB`, `0x659–0x65A=Reserved`) | `01 7E 00 00 00 00 00 00` |
 | `0x0B` | **`0x647`** | 8 | Event | — | ICM2 P-Bus USDT diagnostic response (to `0x247`) | `01 7E 00 00 00 00 00 00` |
-| `0x0C`–`0x15` | `0x55A`–`0x551` | 8 | Event | — | O-Bus (MOST) → P-Bus UUDT diagnostic responses (DTC/DPID stream) | `81 00 00 00 7E 00 00 00` |
+| `0x0C`–`0x15` | `0x55A`–`0x551` | 8 | Event | — | O-Bus (MOST25) → P-Bus UUDT DTC/DPID replies (`0x551=EHU`, `0x552=CDF/CDCF`, `0x553=AMP1`, `0x554=AMP2`, `0x555=CDCR`, `0x556=DVD`, `0x557=CU/PU`, `0x558=DAB`, `0x559–0x55A=Reserved`) | `81 00 00 00 7E 00 00 00` |
 | `0x16` | **`0x547`** | 8 | Event | — | ICM2 P-Bus UUDT diagnostic response | `81 00 00 00 7E 00 00 00` |
 
 ### 3.2 Channel 1: I-Bus (`33.333 kbps`) — 10 TX Handles
@@ -185,12 +185,12 @@ Only **one** P-Bus TX handle (`0x740`) is a runtime application frame; the remai
 | `08` | `0x2F0` | 3 | `250 ms` | CIM | `b0[0]` & `b2[4]` = driving lockout; `b0[1]`, `b1[5]`, `b2[5]` = SID warnings | `02 20 20` |
 | `09` | `0x290` | 8 | `250 ms` | ESP / YRS | 4 × 14-bit yaw/lateral/ESP values (`((hi & 0x3F) << 8) \| lo`, valid = `hi[7]`) | `80 00 80 00 80 00 80 00` |
 | `10` | `0x280` | 8 | `50 ms` | ESP / ABS | 4 × 15-bit wheel speeds (`((hi & 0x7F) << 8) \| lo`, valid = `hi[7]`) | `80 00 80 00 80 00 80 00` |
-| `11`–`20` | `0x25A`–`0x251` | 0* | — | Tester | Physical diagnostic requests bridged to O-Bus (MOST) nodes | `01 3E 00 00 00 00 00 00` |
+| `11`–`20` | `0x25A`–`0x251` | 0* | — | Tester | Physical diag requests bridged to O-Bus MOST25 (`0x251=EHU`, `0x252=CDF/CDCF`, `0x253=AMP1`, `0x254=AMP2`, `0x255=CDCR`, `0x256=DVD`, `0x257=CU/PU`, `0x258=DAB`, `0x259–0x25A=Reserved`) | `01 3E 00 00 00 00 00 00` |
 | `21` | `0x247` | 0* | — | Tester | ICM2 physical diagnostic request (P-Bus ISO-TP) | `01 3E 00 00 00 00 00 00` |
 | `22` | `0x180` | 4 | `30 ms` | ESP / Chassis | 16-bit BE `(b2 << 8) \| b3`, valid = `b0[6]` | `40 00 03 E8` |
 | `23` | `0x120` | 3 | `30 ms` | T8 / CIM | 12-bit `(b1 << 4) \| (b2 >> 4)`, valid = `b0[7]` | `80 00 00` |
 | `24` | `0x110` | 4 | `30 ms` | T8 | 16-bit BE RPM `(b1 << 8) \| b2`, valid = `b0[7]`; `b3 > 0xCC` = driving lockout | `80 00 00 00` |
-| `25` | `0x101` | 8 | — | Tester | Functional GMLAN diagnostic broadcast (P-Bus) | `01 3E 00 00 00 00 00 00` |
+| `25` | `0x101` | 8 | — | Tester | Functional GMLAN diagnostic broadcast (`b0 = 0xFE` target address on P-Bus) | `FE 01 3E 00 00 00 00 00` |
 
 ### 3.4 Channel 1: I-Bus (`33.333 kbps`) — 66 RX Handles
 
@@ -235,9 +235,9 @@ Only **one** P-Bus TX handle (`0x740`) is a runtime application frame; the remai
 | `58` | `0x160` | 1 | `2500 ms` | CIM | Powertrain / A/C warning flags (`b0[4]`, `b0[0]`) | `00` |
 | `59` | `0x140` | 5 | `2500 ms` | CIM | Ignition / crank / charging status | `01 00 00 00 00` |
 | `60` | **`0x108`** | 6 | `2500 ms` | CIM | **Bridged Powertrain:** `b0[0]` running, `b1:b2` RPM, `b3:b4` km/h×10, `b5[0]` MIL | `01 03 52 00 00 00` |
-| `61` | `0x101` | 0* | — | Tester | Functional GMLAN diagnostic broadcast (I-Bus) | `01 3E 00 00 00 00 00 00` |
+| `61` | `0x101` | 0* | — | Tester | Functional GMLAN diagnostic broadcast (`b0 = 0xFE` target address on I-Bus) | `FE 01 3E 00 00 00 00 00` |
 | `62` | **`0x091`** | 4 | `2500 ms` | CIM / ESP | `b1[7]` (`0x80`) = **Brake switch**; ABS/EBD/cruise warning flags | `00 80 00 00` |
-| `63` | **`0x090`** | 1 | `2500 ms` | SLM / ISM | Ignition Switch / Steering Lock status (`b0[7]` active, `b0[6]` fault after 1 s settle) | `80` |
+| `63` | **`0x090`** | 1 | `2500 ms` | ISM | Ignition Switch Module status (`b0[7]` active, `b0[6]` fault after 1 s settle; distinct from `726 SLM` Shift Lever Module) | `80` |
 | `64` | `0x070` | 2 | `2500 ms` | ACM (SDM) | Airbag / SRS warning flags (`b0[7]`, `b0[5]`) | `00 00` |
 | `65` | **`0x060`** | 3 | `2500 ms` | CIM | **Master Ignition & Battery:** `b0:b1` (`0000` Off, `4000` Key-In, `0020` Acc, `0060` On, `00A0` Run); `b2` = battery V | `00 60 8A` |
 
@@ -332,7 +332,7 @@ Sent immediately on Virtual Network activation (`b0 = 0x01`), then every **3000 
 ### 5.3 Tech 2 GMLAN Diagnostics (`0x247` → `0x647` / `0x547`)
 - **Transport:** ISO 15765-2 (`ISO-TP`), `5.04 s` (`504`-tick) session timeout without `0x3E` (`TesterPresent`).
 - **Channel Diagnostic Access Policy:** Read/session services (`0x04`, `0x10`, `0x1A`, `0x20`, `0x28`, `0x3E`, `0xA5`, `0xA9`, `0xAA`) are accepted on **P-Bus, I-Bus, and O-Bus**. Privileged memory/configuration/IO services (`0x23`, `0x3B`, `0xA2`, `0xAE`) are **accepted on P-Bus and O-Bus only** (rejected on I-Bus).
-- **UUDT DTC Stream (`0xA9` → `0x547`):** Streams matching DTCs as `81 <DTC_Hi> <DTC_Lo> <Symptom> <Status>` and terminates with **`81 00 00 00 7E`** (0 DTCs if sent alone).
+- **UUDT DTC Stream (`0xA9` → `0x547`):** Responds to `03 A9 81 10` (`ECM` `0x7E0` and `CU` `0x257` use `$A9 81 12`; all other ECUs use `$A9 81 10`), streams matching DTCs as `81 <DTC_Hi> <DTC_Lo> <Symptom> <Status>`, and terminates with **`81 00 00 00 7E`** (0 DTCs if sent alone).
 
 ---
 
@@ -352,7 +352,7 @@ Sent immediately on Virtual Network activation (`b0 = 0x01`), then every **3000 
 ### 6.2 Emulating a Healthy O-Bus (MOST25) With No Physical Optical Ring
 **ICM2 is the sole gateway to the MOST25 optical ring**—no other CAN module touches optical fiber. To delete the physical O-Bus cleanly:
 1. Report zero MOST ring-break DTCs on ICM2 (`0x247` `0xA9` → `0x547`: `81 00 00 00 7E`).
-2. Intercept Tech 2 P-Bus diagnostic requests on **`0x251`–`0x25A`** for configured O-Bus slaves (EHU, AMP1, AMP2, CDC, etc.) and answer directly on **`0x651`–`0x65A`** (USDT `0x7E`/`0x50`/`0x60`/`0x44`) and **`0x551`–`0x55A`** (UUDT `81 00 00 00 7E`).
+2. Intercept Tech 2 P-Bus diagnostic requests on **`0x251`–`0x25A`** for configured O-Bus slaves (`0x251=EHU`, `0x252=CDF/CDCF`, `0x253=AMP1`, `0x254=AMP2`, `0x255=CDCR`, `0x256=DVD`, `0x257=CU/PU`, `0x258=DAB`, `0x259–0x25A=Reserved`) and answer directly on **`0x651`–`0x65A`** (USDT `0x7E`/`0x50`/`0x60`/`0x44`) and **`0x551`–`0x55A`** (UUDT `81 00 00 00 7E`). Note that Tech 2 queries `CU/PU` (`0x257`) with `03 A9 81 12` and all other MOST slots with `03 A9 81 10`.
 3. Synthesize `0x211` blinker clicks and `0x490`/`0x440`/`0x500` chimes locally.
 
 ### 6.3 Platform-Agnostic C99 Reference Implementation
@@ -409,7 +409,8 @@ static inline void icm2_pack_0x627(uint8_t out[8], bool is_init, uint16_t vn_mas
     out[2] = (uint8_t)((vn_mask >> 8) & 0xFFu);
 }
 
-/* 5. P-Bus Virtual O-Bus Responder (0x251-0x25A -> 0x651-0x65A / 0x551-0x55A) */
+/* 5. P-Bus Virtual O-Bus Responder (0x251-0x25A -> 0x651-0x65A / 0x551-0x55A:
+ *    EHU, CDF/CDCF, AMP1, AMP2, CDCR, DVD, CU/PU, DAB, Reserved #9-#10) */
 static inline bool icm2_virtual_obus_diag(uint16_t rx_can_id,
                                           const uint8_t rx_data[8],
                                           uint16_t virtual_node_mask,
