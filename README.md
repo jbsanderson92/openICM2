@@ -98,7 +98,7 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC `V850
 | **7** | SID (`541`) Pin 10 | SID-HPD differential communication bus (`-`) |
 | **8** | SID (`541`) Pin 9 | SID-HPD differential communication bus (`+`) |
 | **9** | SID (`541`) | `+5V` Wake-Up signal supplied by ICM2 to SID |
-| **10** | Ground (`G43`) | Main chassis ground (right of knee bolster) |
+| **10** | Battery (`+30`) | Constant `+12V` supply from dashboard fuse box (`22`) via Fuse 14 |
 
 #### SIDC & Auxiliary Pins (Pins 11–20)
 
@@ -113,7 +113,7 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC `V850
 | **17** | SIDC (`737`) Pin 7 | `+5V` Wake-Up line between ICM2 and SIDC |
 | **18** | Not Connected | Empty cavity in OEM harness |
 | **19** | Not Connected | Empty cavity in OEM harness |
-| **20** | Battery (`+30`) | Constant `+12V` supply from dashboard fuse box (`22`) via Fuse 14 |
+| **20** | Ground (`G43`) | Main chassis ground (right of knee bolster) |
 
 > [!NOTE]
 > **Voltage Scaling for 3.3V MCUs:** SIDC button and rheostat lines (`Pins 14–15`) swing `0V–5V` at `960 Hz`. Scale down to `3.3V` (e.g., `2.5 kΩ` / `5 kΩ` divider) before feeding ESP32/STM32 GPIO inputs. When bench-testing or removing ICM2 in-car, bridge `Pin 1 ↔ Pin 2`, `Pin 3 ↔ Pin 5`, and `Pin 4 ↔ Pin 6` to preserve bus loop continuity.
