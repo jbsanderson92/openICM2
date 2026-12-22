@@ -615,9 +615,6 @@ static inline size_t sid_hpd_pack_brightness(uint8_t out_buf[4], uint8_t level) 
 
 <img src="images/johnscar/sleep.png" alt="Reference ICM2 bus sleep verification" width="600" />
 
-<img src="images/johnscar/mpgscreen.png" alt="Reference ICM2 0x535 2.6 mL/tick MPG telemetry" width="600" />
-
-<img src="images/johnscar/dtc.png" alt="Reference GMLAN UUDT 0xA9 81 multi-bus DTC scan" width="600" />
 
 ### 8.4 Verified `$1A` Live-Data & Identification DIDs (`36` Entries — `0x247` I-Bus & P-Bus)
 
