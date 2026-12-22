@@ -1,21 +1,51 @@
 # openICM2 — 2003–2006 Saab 9-3 (9440) Infotainment Control Module 2 Protocol & Specification
 
-[![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD)
+<p>
+  <a href="https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD"><img src="https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Donate via PayPal" /></a>
+  <a href="#table-of-contents"><img src="https://img.shields.io/badge/Docs-Table_of_Contents-1f6feb?style=for-the-badge" alt="Table of Contents" /></a>
+  <a href="include/open_icm2.h"><img src="https://img.shields.io/badge/C99_Header-open__icm2.h-238636?style=for-the-badge" alt="C99 Reference Header" /></a>
+  <a href="images/ng93_bus_architecture.jpg"><img src="https://img.shields.io/badge/Bus_Diagram-Click_to_Zoom-8957e5?style=for-the-badge" alt="Zoomable Bus Architecture Diagram" /></a>
+  <a href="https://github.com/jbsanderson92/openLAN93ng"><img src="https://img.shields.io/badge/Suite-27_Open_Specs-30363d?style=for-the-badge" alt="openLAN93ng 27-Repo Suite" /></a>
+</p>
 
-Open-source, clean-room technical specification for the **Infotainment Control Module 2 (ICM2)** on the **2003–2006 Saab 9-3 (9440)** (`SW Rev. 12782531 AA`, build `VIP405_ICM2-2.1.5.RC1`, NEC `V850/SF1`), documented from bench diagnostics and live vehicle bus captures. Defines every non-security I-Bus, P-Bus, SID-HPD UART, and Virtual O-Bus (MOST25) contract required to replace the ICM2 and factory optical audio ring cleanly without triggering diagnostic faults.
+> ### A Quick Note From My Workbench
+>
+> Hey everyone — if you've ever chased a weird electrical gremlin on a 2003–2011 Saab 9-3, stared at a dead module wishing these networks weren't locked inside a black box, or wanted to build your own hardware for this platform, you already know why I started mapping all of this out. Every bitfield, memory table, pinout, and C99 header across these 27 `open*` repositories came out of hundreds of late nights and 3 AM sessions in the garage and at the bench—probing harnesses, logging CAN frames one switch press at a time, and buying spare modules from salvage yards so the Saab community never loses these cars to undocumented electronics.
+>
+> Everything here is 100% free and open-source—no paywalls, no gatekeeping, just the real numbers. If these specs saved your weekend, helped you rescue a car, or gave your own build a head start, please consider tossing a few bucks into the tip jar below. It goes straight toward coffee, spare bench modules, test leads, and keeping more 3 AM Saab projects coming. Seriously—thank you for reading, tinkering, and helping keep these cars on the road.
+>
+> [![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD)
+
+---
+
+Open-source, clean-room technical specification for the **Infotainment Control Module 2 (`ICM2`, P-Bus & I-Bus `0x247`)** on the **2003–2006 Saab 9-3 (`9440`)** (`SW Rev. 12782531 AA`, NEC `V850/SF1`). Defines all `33` TX & `92` RX dual-bus handles, `0x460` Night Panel / dimmer control, **`0x310` `b1[0]` `ESP` pulse ↔ `0x210` `b0[6:5]` handshake & `b4[6]` `ACC` Auto Heated Seat control**, **`0x535` `2.6 mL/tick` cumulative fuel integration**, Virtual O-Bus (`0x251..0x258`) emulation, cross-referenced [`openSID`](https://github.com/jbsanderson92/openSID) `115.2 kbps` `SID-HPD` framing, `36` verified `$1A` DIDs, `4` `$AE` actuators, and `34` `$3B` `THALIS` configurations.
 
 > [!CAUTION]
-> **Safety & Hardware Note:** This specification is provided "as is" without warranty of any kind; use at your own risk. Unplugging the ICM2 opens the physical I-Bus (`Pins 1–2`) and P-Bus (`Pins 3–4` ↔ `Pins 5–6`) pass-through loops in the dashboard harness and disables dash-top SID communication (`Pins 7–9`). Verify bus continuity and fail-safes before testing on a live vehicle.
+> **Safety & Gateway Note:** This specification is provided "as is" without warranty of any kind; use at your own risk. `ICM2` sits simultaneously on `500 kbps` P-Bus, `33.333 kbps` SWCAN I-Bus, `22.5 MHz` MOST25 O-Bus, and the `115.2 kbps` `SID-HPD` warning display link. Any custom replacement must stay completely silent on both CAN buses within `8 seconds` of `0x060 == 00 00` so vehicle transceivers enter low-power sleep cleanly.
+
+---
+
+## Vehicle Network Architecture Diagram (Click to Blow Up / Zoom)
+
+<p align="center">
+  <a href="images/ng93_bus_architecture.jpg">
+    <img src="images/ng93_bus_architecture.jpg" alt="Saab 9-3 (9440) Complete P-Bus, I-Bus, and O-Bus Vehicle Network Architecture Diagram" width="100%" />
+  </a>
+  <br />
+  <sub><b>Saab 9-3 (9440) Master Vehicle Bus Architecture (<code>P-BUS</code> · <code>I-BUS</code> · <code>O-BUS</code>)</b> — <a href="images/ng93_bus_architecture.jpg"><b>Click the diagram (or click here) to open the full-resolution zoomable view</b></a></sub>
+</p>
 
 ---
 
 ## Table of Contents
 
+- [Vehicle Network Architecture Diagram (Click to Blow Up / Zoom)](#vehicle-network-architecture-diagram-click-to-blow-up--zoom)
 - [1. System Architecture & Hardware Interface](#1-system-architecture--hardware-interface)
   - [1.1 Node Identity & Bus Summary](#11-node-identity--bus-summary)
   - [1.2 Bus Topology Diagrams (4D Sedan)](#12-bus-topology-diagrams-4d-sedan)
   - [1.3 ICM2 Connector Pinout (20-Pin LHD)](#13-icm2-connector-pinout-20-pin-lhd)
 - [2. MCU Architecture & Memory Map (`12782531 AA`)](#2-mcu-architecture--memory-map-12782531-aa)
+  - [Descriptor CAN ID Encoding](#descriptor-can-id-encoding)
 - [3. CAN Protocol Specification (TX & RX Matrices)](#3-can-protocol-specification-tx--rx-matrices)
   - [3.1 Channel 0: P-Bus (`500 kbps`) — 23 TX Handles](#31-channel-0-p-bus-500-kbps--23-tx-handles)
   - [3.2 Channel 1: I-Bus (`33.333 kbps`) — 10 TX Handles](#32-channel-1-i-bus-33333-kbps--10-tx-handles)
@@ -42,7 +72,13 @@ Open-source, clean-room technical specification for the **Infotainment Control M
   - [7.4 SID → ICM2 Receive Responses (`0x38794`)](#74-sid--icm2-receive-responses-0x38794)
   - [7.5 Display Geometry & Built-In Font Metrics](#75-display-geometry--built-in-font-metrics)
   - [7.6 C99 SID-HPD Frame Packer & Checksum](#76-c99-sid-hpd-frame-packer--checksum)
-- [8. Hardware Notes & Reference Build](#8-hardware-notes--reference-build)
+- [8. Cross-Module Handshakes (`0x310` ESP & Climate, `0x535` Fuel, `openSID` & Verified GMLAN Tables)](#8-cross-module-handshakes-0x310-esp--climate-0x535-fuel-opensid--verified-gmlan-tables)
+  - [8.1 Closed-Loop `ESP OFF` Pulse (`0x310` `b1[0]` ↔ `0x210` `b0[6:5]`) & `ACC` Auto Heated Seats (`0x310` `b4[6]`)](#81-closed-loop-esp-off-pulse-0x310-b10--0x210-b065--acc-auto-heated-seats-0x310-b46)
+  - [8.2 `0x535` Cumulative Fuel Integration (`2.6 mL / tick`) & Trip Economy Math](#82-0x535-cumulative-fuel-integration-26-ml--tick--trip-economy-math)
+  - [8.3 `openSID` & `openEHU` Companion Specifications + Reference Testbed Captures](#83-opensid--openehu-companion-specifications--reference-testbed-captures)
+  - [8.4 Verified `$1A` Live-Data & Identification DIDs (`36` Entries — `0x247` I-Bus & P-Bus)](#84-verified-1a-live-data--identification-dids-36-entries--0x247-i-bus--p-bus)
+  - [8.5 Verified `$AE` (`DeviceControl`) Actuators (`4` Entries)](#85-verified-ae-devicecontrol-actuators-4-entries)
+  - [8.6 Verified `$3B` (`THALIS`) Infotainment & Optical Ring Configurations (`34` Entries)](#86-verified-3b-thalis-infotainment--optical-ring-configurations-34-entries)
 - [9. Saab 9-3 (9440) Open-Source Ecosystem](#9-saab-9-3-9440-open-source-ecosystem)
 - [10. Support, Legal Notice & Disclaimer](#10-support-legal-notice--disclaimer)
 
@@ -116,7 +152,9 @@ The ICM2 Vehicle Interface Processor (VIP) is a 32-bit little-endian **NEC `V850
 | **20** | Ground (`G43`) | Main chassis ground (right of knee bolster) |
 
 > [!NOTE]
-> **Voltage Scaling for 3.3V MCUs:** SIDC button and rheostat lines (`Pins 14–15`) swing `0V–5V` at `960 Hz`. Scale down to `3.3V` (e.g., `2.5 kΩ` / `5 kΩ` divider) before feeding ESP32/STM32 GPIO inputs. When bench-testing or removing ICM2 in-car, bridge `Pin 1 ↔ Pin 2`, `Pin 3 ↔ Pin 5`, and `Pin 4 ↔ Pin 6` to preserve bus loop continuity.
+> **Voltage Scaling for 3.3V MCUs:** SIDC button and rheostat lines (`Pins 14–15`) swing `0V–5V` at `960 Hz`. Scale down to `3.3V` (e.g., `2.5 kΩ` / `5 kΩ` divider) before feeding 3.3V microcontroller GPIO inputs. When bench-testing or removing ICM2 in-car, bridge `Pin 1 ↔ Pin 2`, `Pin 3 ↔ Pin 5`, and `Pin 4 ↔ Pin 6` to preserve bus loop continuity.
+
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
 
 ---
 
@@ -138,6 +176,8 @@ The `V850/SF1` FCAN controller (`0xFF3FF800` base) stores 11-bit standard CAN ID
 ```text
 CAN_ID = (word32 >> 18) & 0x7FF
 ```
+
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
 
 ---
 
@@ -197,7 +237,7 @@ Only **one** P-Bus TX handle (`0x740`) is a runtime application frame; the remai
 | Idx | CAN ID | DLC | Timeout | Source | Decoded Role, Flags & Bitmasks | Example Payload (Hex) |
 | :---: | :--- | :---: | :---: | :--- | :--- | :--- |
 | `00`–`03` | `0x75B`, `0x74E`, `0x745`, `0x741` | 8 | — | SPA / ACC / CIM | Multi-frame / extended module status RX | `00 00 00 00 00 00 00 00` |
-| `04`–`05` | **`0x700`**, **`0x690`** | 8 | — | CIM / BCM | **ASCII VIN:** `0x690` = chars 2–9, `0x700` = chars 10–17 | `53 33 46 44 34 39 59 32` |
+| `04`–`05` | **`0x700`**, **`0x690`** | 8 | — | CIM / BCM | **ASCII VIN:** `0x690` = chars 2–9, `0x700` = chars 10–17 | `53 33 46 48 34 39 59 30` |
 | `06` | `0x680` | 8 | — | BCM | **Extended Clock/Calendar Sync:** `b0[7:5]` mode, `b2` Yr, `b3[7:4]` Mo, `b4[7:3]` Day, `b5[7:3]` Hr, `b6` Min, `b7[7:2]` Sec | `C1 08 1A C0 30 70 1E 04` |
 | `07`–`25` | **`0x582`**–**`0x570`** | 1 | — | Body Nodes | **19 Node-Alive Monitors:** `b0 >> 5` (3-bit state; healthy = `1` → `0x20`) | `20` |
 | `26` | `0x535` | 3 | `2500 ms` | BCM / MIU | Fuel level & warning: `b0[5]` (`0x20`) active; `b1`–`b2` fuel data | `20 80 00` |
@@ -242,6 +282,8 @@ Only **one** P-Bus TX handle (`0x740`) is a runtime application frame; the remai
 | `65` | **`0x060`** | 3 | `2500 ms` | CIM | **Master Ignition & Battery:** `b0:b1` (`0000` Off, `4000` Key-In, `0020` Acc, `0060` On, `00A0` Run); `b2` = battery V | `00 60 8A` |
 
 *\*`DLC = 0` in RX descriptor tables denotes variable-length ISO 15765-2 (ISO-TP) frame acceptance.*
+
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
 
 ---
 
@@ -315,6 +357,8 @@ Sent immediately on Virtual Network activation (`b0 = 0x01`), then every **3000 
 - **`0x200` (I-Bus, `DLC = 5`, Event):** Auxiliary body/horn/washer command (`b1[5:4]` mode, `b2`–`b3` params).
 - **`0x100` (I-Bus, `DLC = 0`, Event):** Empty SWCAN High-Voltage Wake-Up (`HVWU`) pulse frame.
 
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
+
 ---
 
 ## 5. Behavioral State Machine & Diagnostics
@@ -333,6 +377,8 @@ Sent immediately on Virtual Network activation (`b0 = 0x01`), then every **3000 
 - **Transport:** ISO 15765-2 (`ISO-TP`), `5.04 s` (`504`-tick) session timeout without `0x3E` (`TesterPresent`).
 - **Channel Diagnostic Access Policy:** Read/session services (`0x04`, `0x10`, `0x1A`, `0x20`, `0x28`, `0x3E`, `0xA5`, `0xA9`, `0xAA`) are accepted on **P-Bus, I-Bus, and O-Bus**. Privileged memory/configuration/IO services (`0x23`, `0x3B`, `0xA2`, `0xAE`) are **accepted on P-Bus and O-Bus only** (rejected on I-Bus).
 - **UUDT DTC Stream (`0xA9` → `0x547`):** Responds to `03 A9 81 10` (`ECM` `0x7E0` and `CU` `0x257` use `$A9 81 12`; all other ECUs use `$A9 81 10`), streams matching DTCs as `81 <DTC_Hi> <DTC_Lo> <Symptom> <Status>`, and terminates with **`81 00 00 00 7E`** (0 DTCs if sent alone).
+
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
 
 ---
 
@@ -456,6 +502,8 @@ static inline bool icm2_decode_0x211_click(const uint8_t in[4],
 }
 ```
 
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
+
 ---
 
 ## 7. SID-HPD (`115,200` bps UART) Protocol Specification
@@ -545,59 +593,172 @@ static inline size_t sid_hpd_pack_brightness(uint8_t out_buf[4], uint8_t level) 
 }
 ```
 
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
+
 ---
 
-## 8. Hardware Notes & Reference Build
+## 8. Cross-Module Handshakes (`0x310` ESP & Climate, `0x535` Fuel, `openSID` & Verified GMLAN Tables)
 
-- **Library Ecosystem:** Integrates cleanly with `gocan`, `trionic`, and `saab-03-06-sid-hpd`.
-- **USB-C / J2534 Pass-Thru:** Routing P-Bus and I-Bus to an ESP32-S3 USB-C port on the ICM2 faceplate provides a convenient dashboard diagnostic port for custom bus loggers and diagnostic tools.
+### 8.1 Closed-Loop `ESP OFF` Pulse (`0x310` `b1[0]` ↔ `0x210` `b0[6:5]`) & `ACC` Auto Heated Seats (`0x310` `b4[6]`)
+- **`ESP` Toggle Handshake (see [`openTCS`](https://github.com/jbsanderson92/openTCS)):** Toggling `ESP` from the `ICM2` menu pulses `0x310` **Byte 1 bit 0 (`0x01`)** `= 1` for **`>= 250–350 ms`**, then clears `b1[0] = 0`. Authoritative ECU state is read back passively from `CIM` I-Bus **`0x210` Byte 0 bit 5 (`0x20` = `ESP OFF` latched → `SID_ICON_ESP_OFF = 108`)** and **bit 6 (`0x40` = `ESP` fault)**.
+- **`ACC` Normal-Mode Climate & Auto Heated Seat Gate (see [`openACC`](https://github.com/jbsanderson92/openACC)):** `ACC` `12758248 CA` parses `0x310` (`DLC = 7`, `$23AF..$23B5`), where **Byte 4 bit 6 (`0x40`) = `0`** enables ACC's internal Automatic Heated Seat Engine (`39/46/56 °C` closed-loop + `0x070` `b0[5]` passenger occupancy gate) and **`1`** selects Manual/OFF at startup.
 
-### Author's In-Car Hardware Build
+### 8.2 `0x535` Cumulative Fuel Integration (`2.6 mL / tick`) & Trip Economy Math
+- **`0x535` (`DLC = 8`, I-Bus Fuel Broadcast):**
+  - **`d[1..2]` (`uint16_t` Big-Endian):** Monotonic wrapping fuel consumption counter scaled at **`2.6 mL / tick`** (`delta_ml = ((uint16_t)(cur - prev)) * 2.6f`). Combining `delta_ml` with `0x108` (`0.1 km/h`) / `0x450` odometer distance yields exact OEM instantaneous & average `L/100 km` and `MPG` without polling P-Bus `0x7E0`!
+  - **`d[3]` (`uint8_t`):** Smoothed fuel tank level percentage (`0..100 %`).
 
-- **ESP32-S3:** Drives a 3.5" IPS display with microSD logger mounted in the OEM ICM2 bezel.
-- **ESP32-C6 #1:** Handles I-Bus (`TH8056KDC-AAA-008-RE` 8-SOIC SWCAN transceiver on 3.3V logic breakout) and a `DS1339` RTC (auto-restores BCM `0x520` clock via `0x670` after battery kill-switch cycles).
-- **ESP32-C6 #2:** Handles P-Bus (`SN65HVD230` / `VP230`) and SID-HPD (`VP230` differential physical layer).
-- **Custom Features:** Comfort blinkers (with fog/aux choreography), 3-blink-then-hold center high-mount stop lamp (`CHMSL`), live MPG/telemetry UI, and full P-Bus/I-Bus DTC reader & SD logger.
+### 8.3 `openSID` & `openEHU` Companion Specifications + Reference Testbed Captures
+- For the complete `115.2 kbps` `SID-HPD` `0x32` raw `64×8` monochrome tile streaming (`48` green + `8` orange tiles), `0x10` `makeText` subregions `0xD0..0xDB`, `0x80` `0x00..0x79` hardware fade ramp, `0x9F` self-test mode, and `IDs 65..169` amber icon catalog, see **[`openSID`](https://github.com/jbsanderson92/openSID)**.
+- For `MY03–06` MOST (`0x251..0x258`) vs. `MY07–11` native I-Bus `EHU`/`UHP`/`SDAR`/`OnStar` diagnostics, see **[`openEHU`](https://github.com/jbsanderson92/openEHU)**.
+- **Reference Hardware Architecture:** Multi-transceiver 3.3 V gateway testbed pairing a `TH8056` SWCAN transceiver (I-Bus + `DS1339` RTC backup for `0x670` clock restore) with dual differential transceivers (`SN65HVD230` for `500 kbps` P-Bus and `115.2 kbps` `SID-HPD`):
 
-<img src="images/johnscar/sleep.png" alt="Custom ICM2 sleep screen" width="600" />
+<img src="images/johnscar/sleep.png" alt="Reference ICM2 bus sleep verification" width="600" />
 
-<img src="images/johnscar/mpgscreen.png" alt="Custom ICM2 MPG screen" width="600" />
+<img src="images/johnscar/mpgscreen.png" alt="Reference ICM2 0x535 2.6 mL/tick MPG telemetry" width="600" />
 
-<img src="images/johnscar/dtc.png" alt="DTC reader using goCan" width="600" />
+<img src="images/johnscar/dtc.png" alt="Reference GMLAN UUDT 0xA9 81 multi-bus DTC scan" width="600" />
+
+### 8.4 Verified `$1A` Live-Data & Identification DIDs (`36` Entries — `0x247` I-Bus & P-Bus)
+
+| Service | DID / PID | Parameter Name | Byte.Bit | Width (b) | Sign | Scaling / Decode | Unit |
+| :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
+| `0x1A` | **`0x90`** | Vehicle Identification Number (VIN) | `0.0` | `136` | `U` | ASCII / Hex string | — |
+| `0x1A` | **`0x97`** | System Name / Engine Type | `0.0` | `128` | `U` | ASCII / Hex string | — |
+| `0x1A` | **`0xC1`** | Hardware Part Number | `0.0` | `32` | `U` | `part_num` | — |
+| `0x1A` | **`0xCB`** | End Model Part Number | `0.0` | `32` | `U` | `part_num` | — |
+| `0x1A` | **`0xC2`** | Software Module Part Number | `0.0` | `32` | `U` | `part_num` | — |
+| `0x1A` | **`0xCC`** | Base Model Part Number | `0.0` | `32` | `U` | `part_num` | — |
+| `0x1A` | **`0xDB`** | Calibration Alpha Code | `0.0` | `16` | `U` | ASCII / Hex string | — |
+| `0x1A` | **`0x99`** | Programming Date | `0.0` | `32` | `U` | `bcd_date` | — |
+| `0x1A` | **`0x98`** | Repair Shop / Tester Serial | `0.0` | `80` | `U` | ASCII / Hex string | — |
+| `0x1A` | **`0x9A`** | Diagnostic Data / State | `0.0` | `16` | `U` | `hex` | — |
+| `0x1A` | **`0xB0`** | ECU GMLAN Diagnostic Address | `0.0` | `8` | `U` | `hex` | — |
+| `0x1A` | **`0x41`** | ICM Firmware Build Version ($41) | `0.0` | `168` | `U` | ASCII / Hex string | — |
+| `0x1A` | **`0x01`** | ICM Security Marriage State ($01) | `0.0` | `8` | `U` | `hex` | — |
+| `0x1A` | **`0x05`** | ICM Display Type Variant ($05) | `0.0` | `8` | `U` | `hex` | — |
+| `0x1A` | **`0x0B`** | ICM Audio Amplifier Config ($0B) | `0.0` | `8` | `U` | `hex` | — |
+| `0x1A` | **`0x0D`** | ICM Clock & Units Setting ($0D) | `0.0` | `8` | `U` | `hex` | — |
+| `0x1A` | **`0x13`** | ICM Night Panel / Dimmer Cal ($13) | `0.0` | `16` | `U` | `hex` | — |
+| `0x1A` | **`0x1C`** | ICM SID Backlight Level ($1C) | `0.0` | `8` | `U` | `x` | % |
+| `0x1A` | **`0x1D`** | ICM Screen Backlight Level ($1D) | `0.0` | `8` | `U` | `x` | % |
+| `0x1A` | **`0x33`** | ICM Park Assist Audio Config ($33) | `0.0` | `8` | `U` | `hex` | — |
+| `0x1A` | **`0x34`** | ICM Aux Parking Heater Config ($34) | `0.0` | `8` | `U` | `hex` | — |
+| `0x1A` | **`0x3F`** | ICM MOST O-Bus Ring Node Count ($3F) | `0.0` | `8` | `U` | `x` | — |
+| `0x1A` | **`0x77`** | ICM Hardware Revision ($77) | `0.0` | `16` | `U` | `hex` | — |
+| `0x1A` | **`0x78`** | ICM Software Revision ($78) | `0.0` | `24` | `U` | `hex` | — |
+| `0x1A` | **`0x08`** | ICM CD player in dash ($08) | `3.7` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM CD player in dash ($08) | `3.6` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM Telephone Type ($08) | `2.6` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM Navigation System ($08) | `4.6` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM Navigation System ($08) | `5.2` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x0C`** | ICM Engine denomination ($0C) | `0.0` | `8` | `U` | `enum` | — |
+| `0x1A` | **`0x22`** | ICM Engine denomination ($22) | `0.0` | `4` | `U` | `enum` | — |
+| `0x1A` | **`0x30`** | ICM Engine denomination ($30) | `7.0` | `8` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM Voice Control ($08) | `4.2` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM Voice Control ($08) | `4.0` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM Radio ($08) | `5.1` | `1` | `U` | `enum` | — |
+| `0x1A` | **`0x08`** | ICM Radio ($08) | `5.0` | `1` | `U` | `enum` | — |
+
+### 8.5 Verified `$AE` (`DeviceControl`) Actuators (`4` Entries)
+
+| CPID | Actuator / Control Function | `param_len` | Activate Bytes | Release Bytes | Session | `$27` Gate | `0x3E` Keep-Alive |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`0x1C`** | ICM SID Upper Display Backlight (50%) | `1` | `0x32` | `0x00` | `0x10:0x02` | No | `2000 ms` |
+| **`0x1D`** | ICM Center Screen Backlight (50%) | `1` | `0x32` | `0x00` | `0x10:0x02` | No | `2000 ms` |
+| **`0x1E`** | ICM & SIDC Button Illumination (50%) | `1` | `0x32` | `0x00` | `0x10:0x02` | No | `2000 ms` |
+| **`0xD0`** | ICM SID Display Pixel Self-Test | `1` | `0x01` | `0x00` | `0x10:0x02` | No | `2000 ms` |
+
+### 8.6 Verified `$3B` (`THALIS`) Infotainment & Optical Ring Configurations (`34` Entries)
+
+| DID | Len (B) | Byte | Mask (`Shift`) | Configuration Parameter | Encoded Option Values | Session | `$27` Gate |
+| :---: | :---: | :---: | :---: | :--- | :--- | :---: | :---: |
+| **`0x08`** | `6` | `3` | `0x80` (`>>7`) | ICM CD player in dash | `0x00` = CDCF / CDF, `0x80` = No CD | `0x10:0x02` | No |
+| **`0x08`** | `6` | `3` | `0x40` (`>>6`) | ICM CD player in dash | `0x00` = CDF / CDCF, `0x40` = No CD | `0x10:0x02` | No |
+| **`0x08`** | `6` | `2` | `0x40` (`>>6`) | ICM Telephone Type | `0x00` = AMPS, `0x40` = Without phone / GSM | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x40` (`>>6`) | ICM Navigation System | `0x00` = Without / With, `0x40` = Prepared for GPS Navigation | `0x10:0x02` | No |
+| **`0x08`** | `6` | `5` | `0x04` (`>>2`) | ICM Navigation System | `0x00` = Without / With, `0x04` = Prepared for GPS Navigation | `0x10:0x02` | No |
+| **`0x0C`** | `1` | `0` | `0xFF` (`>>0`) | ICM Engine denomination | `0x00` = Z19DT, 1.9TiD (8v 120hp) / B207E, 1.8t, `0x01` = Z19DTH, 1.9TiD (16v 150hp) / B207L, 2.0t, `0x02` = B207R, 2.0T (AERO), `0x03` = B207S, 2.0t (CV US) - 210hp, `0x04` = D223L, 2.2TiD, `0x05` = Z18XE, 1.8i (+2 more) | `0x10:0x02` | No |
+| **`0x22`** | `1` | `0` | `0x0F` (`>>0`) | ICM Engine denomination | `0x00` = D223L, 2.2TiD / B207E, 1.8t, `0x01` = B207L, 2.0t, `0x02` = B207R, 2.0T (AERO), `0x03` = B207S, 2.0t (CV US) - 210hp, `0x04` = Z18XE, 1.8i, `0x05` = Z19DT, 1.9TiD (8v 120hp) (+3 more) | `0x10:0x02` | No |
+| **`0x30`** | `17` | `7` | `0xFF` (`>>0`) | ICM Engine denomination | `0x00` = B207E, 1.8t / Z18XE, 1.8i, `0x01` = B207L, 2.0t, `0x02` = B207R, 2.0T (AERO), `0x03` = B207S, 2.0t (CV US) - 210hp, `0x04` = D223L, 2.2TiD, `0x05` = Z19DT, 1.9TiD (8v 120hp) (+3 more) | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x04` (`>>2`) | ICM Voice Control | `0x00` = Without / Advanced, `0x04` = > | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x01` (`>>0`) | ICM Voice Control | `0x00` = Without / >, `0x01` = Advanced | `0x10:0x02` | No |
+| **`0x08`** | `6` | `5` | `0x02` (`>>1`) | ICM Radio | `0x00` = Japan / EU, `0x02` = Asia Pacific / US | `0x10:0x02` | No |
+| **`0x08`** | `6` | `5` | `0x01` (`>>0`) | ICM Radio | `0x00` = Japan / EU, `0x01` = Asia Pacific / US | `0x10:0x02` | No |
+| **`0x08`** | `6` | `5` | `0x80` (`>>7`) | ICM Tilt Sensor | `0x00` = Without, `0x80` = With | `0x10:0x02` | No |
+| **`0x08`** | `6` | `2` | `0x10` (`>>4`) | ICM Market | `0x00` = EU / US, `0x10` = GB / CA | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x80` (`>>7`) | ICM Market | `0x00` = GB / US, `0x80` = ME | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x08` (`>>3`) | ICM Market | `0x00` = EU / US, `0x08` = GB / CA | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x01` (`>>0`) | ICM Market | `0x00` = EU / US, `0x01` = GB / CA | `0x10:0x02` | No |
+| **`0x21`** | `2` | `0` | `0x02` (`>>1`) | ICM Market | `0x00` = EU / ME, `0x02` = GB | `0x10:0x02` | No |
+| **`0x08`** | `6` | `1` | `0x40` (`>>6`) | ICM Radio Type | `0x00` = Prepared, `0x40` = IHU - Infotainment Head Unit / EHU - Entertainment Head | `0x10:0x02` | No |
+| **`0x08`** | `6` | `1` | `0x04` (`>>2`) | ICM Radio Type | `0x00` = Prepared / IHU - Infotainment Head Unit, `0x04` = EHU - Entertainment Head | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x20` (`>>5`) | ICM Radio Type | `0x00` = Prepared / EHU - Entertainment Head, `0x20` = IHU - Infotainment Head Unit | `0x10:0x02` | No |
+| **`0x08`** | `6` | `1` | `0x80` (`>>7`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x80` = Prepared with Microphone | `0x10:0x02` | No |
+| **`0x08`** | `6` | `1` | `0x40` (`>>6`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x40` = Prepared with Microphone / OnStar | `0x10:0x02` | No |
+| **`0x08`** | `6` | `1` | `0x20` (`>>5`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x20` = OnStar | `0x10:0x02` | No |
+| **`0x08`** | `6` | `1` | `0x04` (`>>2`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x04` = Prepared with Microphone | `0x10:0x02` | No |
+| **`0x08`** | `6` | `2` | `0x80` (`>>7`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x80` = OnStar | `0x10:0x02` | No |
+| **`0x08`** | `6` | `2` | `0x40` (`>>6`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x40` = Prepared with Microphone / OnStar | `0x10:0x02` | No |
+| **`0x08`** | `6` | `2` | `0x20` (`>>5`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x20` = OnStar | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x20` (`>>5`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x20` = Prepared with Microphone | `0x10:0x02` | No |
+| **`0x08`** | `6` | `4` | `0x01` (`>>0`) | ICM Telephone | `0x00` = Prepared without Microphone, `0x01` = OnStar | `0x10:0x02` | No |
+| **`0x08`** | `6` | `0` | `0xFF` (`>>0`) | ICM Telephone | `0x00` = OnStar, `0x30` = Prepared without Microphone, `0x31` = Prepared with Microphone | `0x10:0x02` | No |
+| **`0x08`** | `6` | `0` | `0xFF` (`>>0`) | ICM Country setting | `0x00` = South Africa / United States of America / Korea / Japan, `0x01` = China / Canada / Taiwan, `0x02` = Cyprus / Mexico / Singapore, `0x03` = Greece / Thailand, `0x04` = Israel / Malysia, `0x05` = Turkey (+40 more) | `0x10:0x02` | No |
+| **`0x0A`** | `9` | `0` | `0x0F` (`>>0`) | ICM Country setting | `0x00` = South Africa / Irland / United States of America, `0x01` = China / Malta, `0x02` = Korea / England, `0x03` = Taiwan, `0x04` = Cyprus, `0x05` = Greece (+10 more) | `0x10:0x02` | No |
+| **`0x0A`** | `9` | `2` | `0x0F` (`>>0`) | ICM Country setting | `0x00` = South Africa / United States of America, `0x01` = China / Mexico, `0x02` = Korea / Japan, `0x03` = Taiwan / Canada, `0x04` = Cyprus, `0x05` = Greece (+10 more) | `0x10:0x02` | No |
+
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
 
 ---
 
 ## 9. Saab 9-3 (9440) Open-Source Ecosystem
 
-This specification is part of the **openLAN93ng** clean-room vehicle network documentation suite:
+This specification is part of the **openLAN93ng** clean-room vehicle network documentation suite (27 public repositories):
 
-| Repository | Target Module / Tool | Bus(es) | Focus |
+| Repository | Target Module / Specification | Bus(es) | Focus |
 | :--- | :--- | :---: | :--- |
-| **[`openLAN93ng`](https://github.com/jbsanderson92/openLAN93ng)** | **Master Vehicle Network & DIY Guide** | P + I + O + HPD | Topology, complete CAN ID directory & clean-room analysis / memory-map guide |
-| **[`openICM2`](https://github.com/jbsanderson92/openICM2)** | Infotainment Control Module 2 (`12782531 AA`) | P + I + O + HPD | *(This repository)* Dual-bus gateway, `SID-HPD` UART protocol & Virtual O-Bus emulation |
-| **[`openCIM`](https://github.com/jbsanderson92/openCIM)** | Column Integration Module (`12842079 AA`) | P + I | P↔I gateway, `SAS` (`0x130`), stalks (`0x290`/`0x2B0`/`0x2F0`) & ignition (`0x060`) |
-| **[`openECU`](https://github.com/jbsanderson92/openECU)** | Trionic 8 ECM (`55569581`) | P-Bus | Dual-`MC68332` architecture, powertrain telemetry & GMLAN diagnostics |
-| **[`openTCM`](https://github.com/jbsanderson92/openTCM)** | Aisin `AW55-50SN` TCM (`55560822 AA`) | P-Bus | `SH7055` CAN tables, Sentronic `+/-` shifting & manual-swap emulation |
-| **[`openBCM`](https://github.com/jbsanderson92/openBCM)** | Body Control Module (`12779988 AA`) | I-Bus | Exterior lights (`0x300`), blink master (`0x211`), chimes (`0x490`) & RTC (`0x520`) |
-| **[`openMIU`](https://github.com/jbsanderson92/openMIU)** | Main Instrument Unit (`12763132 AA`) | I-Bus | Cluster gauges, odometer (`0x450`), telltales & `openmiu.h` reference |
-| **[`openUEC`](https://github.com/jbsanderson92/openEUC)** | Underhood Electrical Center (`12783250 BE`) | I-Bus | Front lights (`0x370`), 4-stage `78K0` output pipeline & underhood relays |
-| **[`openREC`](https://github.com/jbsanderson92/openREC)** | Rear Electrical Center (`12772126 AE`) | I-Bus | Rear lamps/brake (`0x380`), `PROFET` PWM banks & `0xAE` CPID bitmaps |
-| **[`openACC`](https://github.com/jbsanderson92/openACC)** | Automatic Climate Control (`12758248 CA`) | I-Bus | Climate requests (`0x400`) & 63-entry `0xAE` CPID table |
-| **[`openDDM`](https://github.com/jbsanderson92/openDDM)** | Driver Door Module (`12772005 BA`) | I-Bus | Master door switches (`0x320`), LHD/RHD adaptation & `CPID 0x01` window control |
-| **[`openPDM`](https://github.com/jbsanderson92/openPDM)** | Passenger Door Module (`12772004 BA`) | I-Bus | Passenger door (`0x330`), curb-tilt mirror & `CPID 0x01` window control |
-| **[`Saab93miuPCemu`](https://github.com/jbsanderson92/Saab93miuPCemu)** | Standalone MIU Sim-Rig Controller | I-Bus | `ESP32-S3` + `TH8056` `SWCAN` bench wiring, Arduino `TWAI` & SimHub/Python |
+| **[`openLAN93ng`](https://github.com/jbsanderson92/openLAN93ng)** | Master Vehicle Network & Diagnostic Guide | P + I + O + HPD | Topology, Tech 2 / CANdi architecture, GMLAN timing, `$27` flow & full CAN signal matrix |
+| **[`openICM2`](https://github.com/jbsanderson92/openICM2)** | Infotainment Control Module 2 (`12782531 AA`) | P + I + O + HPD | *(This repository)* Dual-bus gateway, `0x310` customization, `0x535` fuel & Virtual O-Bus coexistence |
+| **[`openSID`](https://github.com/jbsanderson92/openSID)** | Saab Information Display (`SID` / `SID-HPD`) | I-Bus + HPD | Pre-MOST `0x241` I-Bus SID & `115.2 kbps` differential UART `SID-HPD` display protocol |
+| **[`openCIM`](https://github.com/jbsanderson92/openCIM)** | Column Integration Module (`12842079 AA`) | P + I | P/I gateway, `M16C` 3-bank CRC, `93LC66A` NVM architecture, SAS `0x130` & stalks |
+| **[`openECU`](https://github.com/jbsanderson92/openECU)** | Trionic 8 Engine Control Module (`55569581`) | P-Bus | Dual-`MC68332` T8 telemetry, `0x301` boost, `$23` SRAM / Mode `$01` polling & `$AE` CPIDs |
+| **[`openTCM`](https://github.com/jbsanderson92/openTCM)** | Aisin `AW55-50SN` / `AF40` TCM (`55560822 AA`) | P-Bus | `SH7055` 512 KB map, `0x070000` shift/TCC calibration spec, `0x020B60` checksum & Module-03 flash |
+| **[`openTCS`](https://github.com/jbsanderson92/openTCS)** | ABS / TCS / ESP Stability Module (`0x243`) | P-Bus | `0x280` wheel speeds, `0x380`/`0x091` brake/ESP telemetry & `0x210`/`0x310` ESP-OFF handshake |
+| **[`openEHPS`](https://github.com/jbsanderson92/openEHPS)** | Electro-Hydraulic Power Steering (`0x244`) | P-Bus | Vehicle-speed & steering-angle pump current/RPM regulation & 15 `$1A` DIDs |
+| **[`openAHL`](https://github.com/jbsanderson92/openAHL)** | Automatic Headlamp Leveling / AFL (`0x249`) | P-Bus | Bi-Xenon axle height & steering swivel telemetry, `CPID 0x01` (`0x0102` release) & `$3B` coding |
+| **[`openRDCM`](https://github.com/jbsanderson92/openRDCM)** | Haldex XWD Rear Diff & `SCM` (`0x24F` / `0x7E3`) | P-Bus | XWD clutch / eLSD hydraulic pressure telemetry, 17+17 `$1A` DIDs & `$3B` coding |
+| **[`openBCM`](https://github.com/jbsanderson92/openBCM)** | Body Control Module (`12779988 AA`) | I + P | Exterior lamps `0x300`, blink master `0x211`, RTC `0x520`, active-low `0xFF` `$AE` release & 20 `$3B` |
+| **[`openMIU`](https://github.com/jbsanderson92/openMIU)** | Main Instrument Unit (`12763132 AA`) | I-Bus | Cluster gauges, odometer `0x450`, `0x535` `2.6 mL/tick` fuel integration, 8 `$AE` & 67 `$3B` |
+| **[`openUEC`](https://github.com/jbsanderson92/openEUC)** | Underhood Electrical Center (`12783250 BE`) | I-Bus | Front lamps `0x370`, 4-stage `78K0` output pipeline, 20 `$AE` (`$AE F0` reset) & 13 `$3B` |
+| **[`openREC`](https://github.com/jbsanderson92/openREC)** | Rear Electrical Center (`12772126 AE`) | I-Bus | Rear lamps/brake `0x380`, `PROFET` PWM banks, 22 `$AE` (`$AE F0` reset) & 4 `$3B` |
+| **[`openACC`](https://github.com/jbsanderson92/openACC)** | Automatic Climate Control (`12758248 CA`) | I-Bus | `0x310` `DLC=7` getters, auto heated-seat engine (`0x070` SRS), `0x400`/`0x545` & 63-entry `$AE` table |
+| **[`openDDM`](https://github.com/jbsanderson92/openDDM)** | Driver Door Module (`12772005 BA`) | I-Bus | Master window/mirror/lock arbitration `0x320`, 30 `$1A` DIDs, 15 `$AE` CPIDs & SPS map |
+| **[`openPDM`](https://github.com/jbsanderson92/openPDM)** | Passenger Door Module (`12772004 BA`) | I-Bus | Passenger window/curb-mirror/lock status `0x330`, 30 `$1A` DIDs, 15 `$AE` CPIDs & SPS map |
+| **[`openRDM`](https://github.com/jbsanderson92/openRDM)** | Rear Left & Right Door Modules (`0x24A` / `0x24B`) | I-Bus | `RLDM` (`0x340`) & `RRDM` (`0x350`) anti-pinch window/lock nodes, 31/30 DIDs & 6 `$AE` CPIDs |
+| **[`openDSM`](https://github.com/jbsanderson92/openDSM)** | Driver & Passenger Seat Modules (`0x244` / `0x25A`) | I-Bus | Memory/power seat hall positioning, `AC3=0x20` 2-byte `$34` SPS quirk & 10 `$AE` motor CPIDs |
+| **[`openSPA`](https://github.com/jbsanderson92/openSPA)** | Saab Parking Assistance (`12782474 AA`) | I-Bus | HCS12 `rd34_size=0`/`td36_sub=0x00` GBF stream, `0x500`/`0x183` distance/chime & `$AE` actuators |
+| **[`openACM`](https://github.com/jbsanderson92/openACM)** | Airbag / Sensing & Diagnostic Module (`0x257`) | I-Bus | `0x070` SRS telltale & `b0[5]` passenger occupancy, 36 squib/sensor DIDs & 52 `$3B` `THALIS` configs |
+| **[`openSRM`](https://github.com/jbsanderson92/openSRM)** | Sunroof Module (`12755983 EA`, `0x24D`) | I-Bus | `0x470` roof position/comfort-close broadcast, 28 `$1A` DIDs, 5 `$AE` CPIDs & HCS12 SPS map |
+| **[`openSTC`](https://github.com/jbsanderson92/openSTC)** | Convertible Soft-Top Controller (`0x24E`) | I-Bus | Hydraulic pump/tonneau/bow latch state machine, 20 `$1A` DIDs, 2 `$AE` CPIDs & 7 `$3B` configs |
+| **[`openTPMM`](https://github.com/jbsanderson92/openTPMM)** | Tire Pressure Monitoring Module (`0x25F`) | I-Bus | `0x530` 4-corner RF sensor ID/pressure/temp/battery telemetry, 24 `$1A` DIDs & 9 `$3B` placard configs |
+| **[`openSLM`](https://github.com/jbsanderson92/openSLM)** | Shift Lock / Selector Lever Module (`0x25C`) | I-Bus | `0x230` PRNDM & Sentronic `M`/`+`/`-` gate broadcast, key/shift-lock solenoids & 2 `$AE` CPIDs |
+| **[`openEHU`](https://github.com/jbsanderson92/openEHU)** | Entertainment Head Unit & Telematics (`0x258`+) | I-Bus + O-Bus | MY07+ `EHU` (`0x258`), `UHP` (`0x259`), `SDAR` (`0x253`), `OnStar` (`0x24D`/`0x25D`) & MOST coexistence |
+| **[`openAHM`](https://github.com/jbsanderson92/openAHM)** | Additional / Parking Heater Module (`0x25E`) | I-Bus | Fuel-fired combustion fan/glow-pin/metering-pump/coolant-pump telemetry, ACC wake & 15 `$1A` DIDs |
+
+<p align="right"><sub><a href="#table-of-contents">↑ Back to Table of Contents</a></sub></p>
 
 ---
 
 ## 10. Support, Legal Notice & Disclaimer
 
-If you find this project useful and want to fuel more 3AM clean-room builds, consider donating via PayPal:
+If you find this specification useful and want to fuel more 3AM clean-room builds, consider donating via PayPal:
 
 [![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/donate/?business=KK8LANY5RT7ZC&no_recurring=0&item_name=to+support+more+3AM+projects&currency_code=USD)
 
 ### Legal Notice & Trademark Disclaimer
 - **Independent Clean-Room Interoperability Specification:** Created solely for vehicle diagnostics, repair, education, bench testing, and aftermarket hardware interoperability (consistent with lawful interoperability analysis principles such as 17 U.S.C. § 1201(f) and right-to-repair).
 - **No OEM Assets Distributed:** No OEM firmware images, calibration archives, copyrighted code, or proprietary diagnostic software tools are hosted, distributed, or linked in this repository.
-- **Security Exclusion:** Anti-theft, vehicle security, key-authentication, and access-control protocols are intentionally excluded from this documentation.
-- **Trademarks:** `Saab`, `General Motors`, `GMLAN`, `Tech 2`, `Trionic`, `Aisin`, `Valeo`, `Delphi`, `Freescale`/`NXP`, `Renesas`, `NEC`, `Motorola`, `ESP32`, and all referenced part numbers are trademarks or property of their respective owners and are used nominatively solely for compatibility identification. This project is independent and not affiliated with or endorsed by any manufacturer.
-- **Warranty & Safety Disclaimer:** Provided strictly **"AS IS"** without warranty of any kind, express or implied. Users are solely responsible for verifying vehicle wiring, bus termination, fusing, safety interlocks, emissions compliance, lighting/odometer regulations, and off-road or bench validation before operation. Always verify wiring, bus termination, and safety interlocks before connecting custom hardware to a vehicle.
+- **Security Exclusion:** Anti-theft, vehicle security, key-authentication, seed-to-key algorithms, and immobilizer access-control secrets are intentionally excluded from this documentation.
+- **Trademarks:** `Saab`, `General Motors`, `GMLAN`, `Tech 2`, `TIS2000`, `GlobalTIS`, `Trionic`, `Aisin`, `Haldex`, `Valeo`, `Delphi`, `Bosch`, `Lear`, `Continental`, `Hella`, `Webasto`, `Eberspächer`, `Freescale`/`NXP`, `Renesas`, `NEC`, `Motorola`, and all referenced part numbers are trademarks or property of their respective owners and are used nominatively solely for compatibility identification. This project is independent and not affiliated with or endorsed by any manufacturer.
+- **Warranty & Safety Disclaimer:** Provided strictly **"AS IS"** without warranty of any kind, express or implied. Users are solely responsible for verifying vehicle wiring, bus termination, fusing, safety interlocks, emissions compliance, lighting/restraint/brake regulations, and off-road or bench validation before operation. Always verify wiring, bus termination, and sleep quiescent current before installing custom hardware in a vehicle.
